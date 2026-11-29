@@ -39,7 +39,7 @@
 .ach-streak-label{font-size:13px;color:#7f837b;font-weight:bold}
 .ach-streak-badge{background:#ffe2cf;color:#b96c38;border:1px solid #f4bd9c;border-radius:20px;padding:6px 10px;font-size:11px;font-weight:bold;white-space:nowrap}
 .ach-streak-main{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}
-.ach-fire{font-size:116px;line-height:1;filter:drop-shadow(0 4px 3px #e7a04c44)}
+.ach-fire{font-size:116px;line-height:1;filter:drop-shadow(0 4px 3px #e7a04c44);transform:scale(var(--s,.85));transform-origin:50% 90%;transition:transform .6s ease;animation:mjFlicker 1.6s ease-in-out infinite}@keyframes mjFlicker{0%,100%{rotate:-2deg}50%{rotate:2deg}}
 .ach-streak-days{text-align:right}
 .ach-streak-days strong{font-size:43px;color:#e76c2d;display:block;line-height:1.1}
 .ach-streak-days b{font-size:14px;color:#438c68}
@@ -331,7 +331,7 @@ html[data-mjts] .nb.pin{box-shadow:inset 0 0 0 1px var(--ta)!important}
 <header><button class="back" onclick="go('study')">‹</button><strong id="headtitle">الدراسة</strong><button class="back" onclick="openProfile()">☻</button></header>
 <section id="study" class="screen active">
 <div class="row"><div><div class="heading">أهلاً <span id="username">Sōnd</span> ✨</div><div class="sub">خل يومك يحسب لك</div></div><div class="face" data-av="1" style="width:64px;height:64px">🧑‍🚀</div></div>
-<div class="statrow"><div class="stat">◷ الموسم<b>0.0</b></div><div class="stat">⭐ النجوم<b id="stars">0</b></div><div class="stat">▣ اليوم<b id="todayHours">0</b></div></div>
+<div class="statrow"><div class="stat">◷ الموسم<b id="seasonHours">0.0</b></div><div class="stat">⭐ النجوم<b id="stars">0</b></div><div class="stat">▣ اليوم<b id="todayHours">0</b></div></div>
 <div class="card hero"><div class="rocket">🚀</div><h2>ابدأ جلسة تركيز</h2><p>اختر المدة والنظام، وسنهتم بالباقي</p><button class="btn" onclick="openTimer()">▶ ابدأ الآن</button></div>
 <div class="live"><div class="row"><b>يدرسون الآن</b><span class="pill">● <b>7740</b></span></div><div class="muted">ننجز معاً، كل بطريقته</div><div id="students"></div><button class="btn white" onclick="showStudents()">▦ عرض القائمة (7740 من 10000)</button></div>
 <h2 class="section-title">اختصاراتك</h2><div class="sub">كل ما تحتاجه من دون مغادرة التطبيق</div>
@@ -396,7 +396,7 @@ html[data-mjts] .nb.pin{box-shadow:inset 0 0 0 1px var(--ta)!important}
     </div>
     <div class="ach-streak-main">
       <div class="ach-fire">🔥</div>
-      <div class="ach-streak-days"><strong id="achStreak">0 يوماً</strong><b>🟢 مشتعلة اليوم</b></div>
+      <div class="ach-streak-days"><strong id="achStreak">0 يوماً</strong><b id="achStreakStatus">🟢 مشتعلة اليوم</b></div>
     </div>
     <div class="ach-streak-bar"><i id="achStreakProgress"></i></div>
     <div class="ach-streak-foot">
@@ -419,7 +419,8 @@ plots=Array.from({length:9},()=>'locked'),
 taskDone=[false,false,false],taskRewarded=false,profit=0,owned=[];
 let totalSessions=0,successfulSessions=0,todayStudyHours=0,seasonStudyHours=0,studyStreak=0,bestStudyStreak=0,seasonDaysRemaining=21;
 let tradeStudyMinutes=0;
-const SEASON_DAYS=21;
+function mjSeasonStart(){var y=new Date().getFullYear(),j=new Date(y,0,1);return Math.round((j.getTime()-j.getTimezoneOffset()*60000)/86400000)}
+function mjDaysLeftInSeason(){var now=new Date(),e=new Date(now.getFullYear()+1,0,1);return Math.max(0,Math.ceil((e-now)/86400000))}
 var studyByDay={},__studyLast=null,studyPenalty={};
 function recordStudy(){
  var tzo=new Date().getTimezoneOffset()*60000,now=Date.now();
@@ -428,11 +429,13 @@ function recordStudy(){
  var d=studySeconds-__studyLast;
  if(d>0)studyByDay[today]=(studyByDay[today]||0)+d;
  __studyLast=studySeconds;
- for(var k in studyByDay){if(Number(k)<today-60)delete studyByDay[k]}
- var seasonStart=Math.floor(today/SEASON_DAYS)*SEASON_DAYS,sum=0;
+ for(var k in studyByDay){if(Number(k)<today-400)delete studyByDay[k]}
+ var seasonStart=mjSeasonStart(),sum=0;
  for(var k2 in studyByDay){if(Number(k2)>=seasonStart&&Number(k2)<=today)sum+=studyByDay[k2]}
  todayStudyHours=(studyByDay[today]||0)/3600;
  seasonStudyHours=sum/3600;
+ var st=0,kk=(studyByDay[today]>0)?today:today-1;while(studyByDay[kk]>0){st++;kk--}
+ studyStreak=st;if(st>bestStudyStreak)bestStudyStreak=st;
 }
 const titles={study:'الدراسة',events:'الفعاليات',tasks:'مهام اليوم',leaderboard:'لوحة المتصدرين',trade:'التجارة',farm:'مزرعة الدراسة',settings:'الإعدادات',tube:'مجرتي تيوب',exams:'مجرة الاختبارات',achievements:'إنجازاتي',certificates:'الشهادات'};
 function go(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===id));document.getElementById('headtitle').textContent=titles[id]||id;scrollTo(0,0)}
@@ -444,8 +447,8 @@ function updateAchievements(){
  set('achTodayHours',Number(todayStudyHours.toFixed(1)));set('achTodayHero',Number(todayStudyHours.toFixed(1)));
  set('achDailyAverage',(seasonStudyHours/5).toFixed(1));set('achSeasonHours',seasonStudyHours.toFixed(1));
  set('achStars',stars);set('achStreak',studyStreak+' يوماً');set('achBestStreak',bestStudyStreak);
- set('achRemainingDays',seasonDaysRemaining);
- const bar=document.getElementById('achStreakProgress');if(bar)bar.style.width=Math.min(100,(studyStreak/25)*100)+'%';
+ set('achRemainingDays',Math.max(0,30-studyStreak));set('todayHours',Number(todayStudyHours.toFixed(1)));set('seasonHours',seasonStudyHours.toFixed(1));set('achStreakStatus',(studyByDay[mjTodayKey()]>0)?'🟢 مشتعلة اليوم':'⏳ ادرس اليوم لتحافظ عليها');
+ const bar=document.getElementById('achStreakProgress');if(bar)bar.style.width=Math.min(100,(Math.min(studyStreak,30)/30)*100)+'%';const fire=document.querySelector('.ach-fire');if(fire)fire.style.setProperty('--s',(0.85+Math.min(studyStreak,30)/30*0.45).toFixed(3));
 }
 
 function mjResetAllAchievements(){
@@ -972,13 +975,18 @@ function selectPlot(i){
   return;
  }
  const c=cropTypes[v.type],secs=plantSecs(v),progress=v.level>=10?100:Math.round(secs/3600*100),sell=cropSellPrice(v);
- const levelStrip=Array.from({length:10},(_,k)=>{const L=k+1,cur=L===v.level;return `<div class="lvlchip" style="${cur?'background:#26796e;color:#fff':''}"><small style="${cur?'color:#fff':''}">م${L}</small><b>${plantValue(v.type,L)}</b></div>`}).join('');
+ const levelStrip='';
+ const curVal=plantValue(v.type,v.level),nextVal=v.level>=10?curVal:plantValue(v.type,v.level+1);
+ const growingValue=Math.round(curVal+(nextVal-curVal)*(v.level>=10?0:Math.min(1,secs/3600)));
  info.textContent='';
- showModal(`<div class="plotpop" style="text-align:center"><div style="font-size:${growthVisual(v).size+20}px">${growthVisual(v).icon}</div><h2 style="margin:4px">${c.name}</h2><b>المستوى ${v.level} من 10</b><div class="progress"><i style="width:${progress}%"></i></div><p class="muted">${v.level>=10?'وصل للمستوى الأعلى!':`درس ${secs} من 3600 ثانية للمستوى التالي`}</p><div class="lvlgrid">${levelStrip}</div></div>
- <div class="detail-line"><span>سعر الشراء</span><b>⭐ ${v.buyPrice}</b></div>
- <div class="detail-line"><span>سعر البيع الحالي</span><b>⭐ ${v.level>=5?sell:'يُتاح من المستوى 5'}</b></div>
- ${v.level>=5?`<button class="btn" style="margin-top:12px" onclick="sellCrop(${i})">بيع المحصول مقابل ⭐ ${sell}</button>`:`<button class="btn" style="margin-top:12px" disabled>يُتاح البيع عند المستوى 5</button>`}
- <button class="btn white" style="margin-top:8px" onclick="drawPlots();selectPlot(${i})">تحديث التقدم</button>`);
+ showModal(`<div style="direction:rtl;color:#f3dcff">
+  <div style="margin:0 0 14px;display:flex;justify-content:space-between;font-size:13px;color:#c9aee0"><span>التقدم</span><span>${progress}%</span></div>
+  <div class="progress" style="margin:0"><i style="width:${progress}%"></i></div>
+  <div style="margin-top:14px;border-radius:18px;background:#24163a;border:1px solid #4a3360;padding:4px 14px">
+   <div style="display:flex;justify-content:space-between;padding:12px 0"><span style="color:#c9aee0">قيمة المحصول الحالية</span><b>⭐ ${growingValue}</b></div>
+  </div>
+  ${v.level>=5?`<button class="btn" style="margin-top:14px" onclick="sellCrop(${i})">بيع المحصول مقابل ⭐ ${sell}</button>`:`<div style="margin-top:14px;border-radius:16px;padding:14px;text-align:center;background:#2a1a3a;color:#e4cdf2;font-weight:700;border:1px solid #4a3360">🔒 يُتاح البيع عند مستوى 5</div>`}
+ </div>`);
 }
 function unlockPlot(i){
  if(stars<2000){toast('تحتاج 2000 نجمة لفتح المربع');return}
@@ -2055,7 +2063,7 @@ function names(){['username','settingsname','achName'].forEach(function(i){var e
 try{const savedStudy=localStorage.getItem('mj_total_study_seconds_v2');if(savedStudy!==null&&localStorage.getItem('mj_achievements_reset_v1')!=='1')studySeconds=Math.max(studySeconds,Number(savedStudy)||0);rewardedHours=Math.floor(studySeconds/3600);recordStudy();updateAchievements();setInterval(()=>{try{localStorage.setItem('mj_total_study_seconds_v2',String(studySeconds))}catch(e){}},2000)}catch(e){}
 function save(ka){if(!ok)return;var j;try{j=JSON.stringify(snap())}catch(e){return}if(j===last)return;last=j;call('save',{state:JSON.parse(j)},ka).catch(function(){last=''})}
 window.mjCloudReset=function(){last='';return call('save',{state:snap()},true)};
-function setHours(r){if(localStorage.getItem('mj_achievements_reset_v1')==='1')return;var _t=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000),_ss=Math.floor(_t/SEASON_DAYS)*SEASON_DAYS,_pt=studyPenalty[_t]||0,_ps=0;for(var _k in studyPenalty){if(Number(_k)>=_ss&&Number(_k)<=_t)_ps+=studyPenalty[_k]}todayStudyHours=Math.max(0,r.today/60-_pt/3600);seasonStudyHours=Math.max(0,r.season/60-_ps/3600);var e=document.getElementById('todayHours');if(e)e.textContent=Number(todayStudyHours.toFixed(1));try{updateAchievements()}catch(x){}}
+function setHours(r){if(localStorage.getItem('mj_achievements_reset_v1')==='1')return;var _t=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000),_ss=mjSeasonStart(),_pt=studyPenalty[_t]||0,_ps=0;for(var _k in studyPenalty){if(Number(_k)>=_ss&&Number(_k)<=_t)_ps+=studyPenalty[_k]}todayStudyHours=Math.max(0,r.today/60-_pt/3600);var e=document.getElementById('todayHours');if(e)e.textContent=Number(todayStudyHours.toFixed(1));try{updateAchievements()}catch(x){}}
 function endStudy(){if(!sid)return;var id=sid;sid=null;call('study_end',{id:id}).then(function(r){if(r&&r.ok){setHours(r);toast('تم تسجيل جلستك')}}).catch(function(){})}
 function wrap(n,f){var o=window[n];if(typeof o!=='function')return;window[n]=f(o);try{eval(n+'=window[n]')}catch(e){}}
 wrap('beginStudySession',function(o){return function(){var r=o.apply(this,arguments);if(ok){call('study_start',{min:sessionState.mode==='open'?0:sessionState.duration}).then(function(x){if(x&&x.ok)sid=x.id}).catch(function(){})}return r}});
@@ -2295,7 +2303,7 @@ window.renderLeaders=function(t){
  var rows=BOTS.map(function(b){
   return {name:b.name,emoji:b.emoji,botId:b.id,online:studiedMs(b.seed,b.tier,now-MIN,now)>0,
    today:studiedMs(b.seed,b.tier,today0,now)/3600000,
-   season:studiedMs(b.seed,b.tier,dayStart(Math.floor(dayIdxOf(now)/SEASON_DAYS)*SEASON_DAYS),now)/3600000,
+   season:studiedMs(b.seed,b.tier,dayStart(mjSeasonStart()),now)/3600000,
    stars:0,me:false};
  });
  rows.forEach(function(r,i){var e=window.mjBotEcon(i);r.bought=e.bought;r.stars=e.stars;});
@@ -2311,7 +2319,7 @@ window.renderLeaders=function(t){
   var rank=rows.indexOf(r)+1;
   var val=key==='stars'?'⭐ '+r.stars:r[key].toFixed(1)+' ساعة';
   var sub=(r.bought&&r.bought.length?'🏪 '+r.bought.length+' مبنى · ':'')+(key==='stars'?'نجمة':'ساعة')+(key==='today'?' دراسة اليوم':key==='season'?' هذا الموسم':'')+(r.online?' · <span style="color:#2a9d5c">● يدرس الآن</span>':'');
-  var face=(!r.me&&window.mjAvatar)?'<img src="'+window.mjAvatar(r.botId)+'" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':r.emoji;
+  var myPic=(function(){try{return localStorage.getItem('mjx_avatar_photo')||''}catch(e){return ''}})();var face=(!r.me&&window.mjAvatar)?'<img src="'+window.mjAvatar(r.botId)+'" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':(r.me&&myPic)?'<img src="'+myPic+'" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':r.emoji;
   return '<div class="rankitem"'+(r.me?' style="background:#e4f0eb;border-radius:14px"':'')+'><span class="pill">'+(rank<=3?['🥇','🥈','🥉'][rank-1]:rank)+'</span><div class="face">'+face+'</div><div class="who">'+esc2(r.name)+(r.me?' (أنت)':'')+'<small>المركز '+rank+' · '+sub+'</small></div><b>'+val+'</b></div>';
  }).join('');
 };
@@ -2327,7 +2335,7 @@ function chPhotoHTML(b){return '<img src="'+window.mjAvatar(b.id)+'" alt="" styl
 var CH_MAX_MIN=17*60;
 var POOL=function(){return window.mjLeaderBots()};
 function chTeams(c){return [{name:'الفريق الأزرق',ids:c.bots.slice(0,10)},{name:'الفريق الأحمر',ids:c.bots.slice(10)}]}
-var CH_REWARD={single:10,group:100};
+var CH_REWARD={single:100,group:100};
 var CHS=[];
 try{CHS=JSON.parse(localStorage.getItem(CH_KEY)||'[]')||[]}catch(e){CHS=[]}
 function chSave(){try{localStorage.setItem(CH_KEY,JSON.stringify(CHS))}catch(e){}}
@@ -2428,32 +2436,52 @@ function chCircle(inner,boxText,onclick){
   '<div style="width:100%;max-width:150px;text-align:center;border:2px solid #d4a72c;border-radius:12px;background:#2b2b44;color:#fff;padding:9px 6px;font-weight:800">'+boxText+'</div>'+
   '</div>';
 }
+
+function chMyPhoto(){try{return localStorage.getItem('mjx_avatar_photo')||localStorage.getItem('mj_challenge_avatar')||''}catch(e){return ''}}
+function chMeInner(){var p=chMyPhoto();return p?'<img src="'+p+'" alt="">':'🧑‍🚀'}
+function chFrame(h){return h>=2?'ch-fire':h<0.5?'ch-bear':'ch-gold'}
+function chSmBadge(f){return f==='ch-fire'?'<span class="chb chflame">🔥</span>':f==='ch-bear'?'<span class="chb chzz">💤</span>':''}
+function chThemeVars(){try{
+ var cs=getComputedStyle(document.documentElement);
+ var g=function(n){return cs.getPropertyValue(n).trim()};
+ var v='';
+ if(g('--mjts-paper'))v+='--ch-card:'+g('--mjts-paper')+';';
+ if(g('--mjts-ink'))v+='--ch-text:'+g('--mjts-ink')+';';
+ if(g('--mjts-accent'))v+='--ch-accent:'+g('--mjts-accent')+';';
+ if(g('--mjts-line'))v+='--ch-border:'+g('--mjts-line')+';';
+ return v;
+}catch(e){return ''}}
+function chDuelFrame(h,o){return (h>0&&h>=o)?'ch-fire':(h<0.5?'ch-bear':'ch-gold')}
+function chShell(title,sub,body){return '<div class="chwrap" style="'+chThemeVars()+'"><div class="chtop"><h2>'+title+'</h2><small>'+sub+'</small></div>'+body+'<button class="btn soft" style="margin-top:14px" onclick="closeModal()">رجوع</button></div>'}
+function chDuelSide(inner,name,h,me,frame){
+ var f=frame||chFrame(h);
+ var badges=f==='ch-fire'?'<span class="chb chflame">🔥</span>':f==='ch-bear'?'<span class="chb chzz">💤</span><span class="chb chbr">🐻</span>':'';
+ return '<div class="chp"><div class="chf '+f+'"><div class="chi">'+inner+'</div>'+badges+'</div><div class="chn">'+chEsc(name)+(me?' · أنت':'')+'</div><div class="chh">'+h.toFixed(1)+' ساعة</div></div>';
+}
 function chOpenSingle(){
  chSettle();chAnnounce();
  var now=Date.now(),act=chActive('single')[0];
- var meH=0,oppH=0,status='';
+ var meH=0,oppH=0,oppName='المنافس',status='';
  if(act){
-  var st=chStanding(act,now);
+  var st=chStanding(act,now),opp=chBotById(act.bots[0]);
   meH=chStudentMin(act)/60;
-  oppH=chBotMin(chBotById(act.bots[0]),act.startAt,Math.min(now,act.endAt))/60;
-  status='<p class="muted" style="text-align:center;margin-top:10px">'+chEsc(chMotive(st,act))+' · متبقي '+chLeft(act.endAt)+' (حتى منتصف الليل)</p>';
+  oppH=chBotMin(opp,act.startAt,Math.min(now,act.endAt))/60;
+  oppName=opp.name;
+  status='<p class="chmot">'+chEsc(chMotive(st,act))+'</p><p class="chtime">متبقي '+chLeft(act.endAt)+' حتى منتصف الليل</p>';
  }
- var av=chAvatar();
- var meInner=av?'<img src="'+av+'" alt="" style="width:100%;height:100%;object-fit:cover">':'🧑‍🚀';
- var oppInner=chPhotoHTML(act?chBotById(act.bots[0]):POOL()[0]);
- var duel='<div style="display:flex;align-items:center;justify-content:center;gap:6px;margin:14px 0">'+
-  chCircle(oppInner,oppH.toFixed(1))+
-  '<div style="font-size:46px;flex:0 0 auto">⚔️</div>'+
-  chCircle(meInner,meH.toFixed(1),'chPickPhoto()')+
-  '</div>'+
-  '<input type="file" id="chPhotoInput" accept="image/*" style="display:none" onchange="chSetPhoto(this)">';
- var action=act?'':'<div class="taskbox" style="margin-top:8px">'+chButton('single','ابدأ التحدي الفردي')+'</div>';
- showModal('<h2>⚔️ تحدي فردي</h2><p class="muted" style="text-align:center">اضغط دائرتك لاختيار صورتك. الفائز يربح 10 نجوم.</p>'+duel+status+action+
-  '<button class="btn soft" style="margin-top:8px" onclick="closeModal()">رجوع</button>');
+ var max=Math.max(meH,oppH,1);
+ var oppPhoto=chPhotoHTML(act?chBotById(act.bots[0]):POOL()[0]);
+ var body='<div class="chduel">'+chDuelSide(oppPhoto,oppName,oppH,false,chDuelFrame(oppH,meH))+'<div class="chvs">VS</div>'+chDuelSide(chMeInner(),'أنت',meH,true,chDuelFrame(meH,oppH))+'</div>'+
+  '<div style="margin-top:12px">'+
+  '<div class="chbarrow"><span>'+oppH.toFixed(1)+'</span>'+'<div class="chbar"><i style="width:'+Math.min(100,oppH/max*100).toFixed(0)+'%"></i></div></div>'+
+  '<div class="chbarrow"><span>'+meH.toFixed(1)+'</span>'+'<div class="chbar"><i style="width:'+Math.min(100,meH/max*100).toFixed(0)+'%"></i></div></div>'+
+  '</div>';
+ var action=act?'':'<div style="margin-top:12px">'+chButton('single','ابدأ التحدي الفردي')+'</div>';
+ showModal(chShell('⚔️ تحدي فردي','الفائز يربح 100 نجمة',body+status+action));
 }
 function chAskStart(type){
  if(chActive(type).length){return type==='single'?chOpenSingle():chOpenGroup()}
- showModal('<h2>⚔️ تحدي فردي</h2><p class="muted" style="text-align:center">هل تريد بدء تحدي فردي؟ الفائز يربح 10 نجوم.</p><div class="taskbox">'+chButton('single','نعم، ابدأ التحدي')+'</div><button class="btn soft" style="margin-top:8px" onclick="closeModal()">إلغاء</button>');
+ showModal('<h2>⚔️ تحدي فردي</h2><p class="muted" style="text-align:center">هل تريد بدء تحدي فردي؟ الفائز يربح 100 نجمة.</p><div class="taskbox">'+chButton('single','نعم، ابدأ التحدي')+'</div><button class="btn soft" style="margin-top:8px" onclick="closeModal()">إلغاء</button>');
 }
 function chSlot(x,y,inner,boxText,onclick){
  return '<div style="position:absolute;left:'+x+'%;top:'+y+'px;transform:translateX(-50%);width:120px;text-align:center">'+
@@ -2464,47 +2492,40 @@ function chSlot(x,y,inner,boxText,onclick){
 function chOpenGroup(){
  chSettle();chAnnounce();
  var now=Date.now(),act=chActive('group')[0];
- var meH=0,banner='',slots='',entries=[],meRank=null;
+ var rows='',teamsHTML='',status='',action='';
  if(act){
   var t1=Math.min(now,act.endAt);
-  meH=chStudentMin(act)/60;
   var teamRows=chTeams(act).map(function(team){
    var list=team.ids.map(function(id){var b=chBotById(id);return {m:chBotMin(b,act.startAt,t1),b:b}});
    var sum=list.reduce(function(s,x){return s+x.m},0);
    return {name:team.name,avg:sum/list.length,list:list.slice().sort(function(x,y){return y.m-x.m})};
   });
-  banner='<p class="muted" style="text-align:center;margin:6px 0">'+teamRows.map(function(t){return chEsc(t.name)+': متوسط '+(t.avg/60).toFixed(1)+' ساعة'}).join(' · ')+'</p>';
-  // Show five competitors, each with a different photo so no two look alike.
+  teamsHTML='<div class="chteams">'+teamRows.map(function(t){return '<div class="chteam"><b>'+chEsc(t.name)+'</b><span>متوسط '+(t.avg/60).toFixed(1)+' ساعة</span></div>'}).join('')+'</div>';
   var ranked=teamRows[0].list.concat(teamRows[1].list).sort(function(x,y){return y.m-x.m});
   var usedPhoto={},shown=[];
   ranked.forEach(function(x){
    var k=parseInt(String(x.b.id).slice(1),10)%CH_PHOTOS.length;
-   if(usedPhoto[k]||shown.length>=5)return;
+   if(usedPhoto[k]||shown.length>=7)return;
    usedPhoto[k]=true;shown.push(x);
   });
-  // Ranking decides the spots. If you are in the lower half you stay in the centre.
-  entries=shown.map(function(x){return {m:x.m,bot:x.b}});
-  entries.push({m:meH*60,me:true});
-  entries.sort(function(a,b){return b.m-a.m});
-  var P=[[50,-10],[18,100],[82,100],[50,230],[18,340],[82,340]];
-  var mi=entries.findIndex(function(e){return e.me});
-  meRank=mi<3?mi:3;
-  var free=[0,1,2,3,4,5].filter(function(k){return k!==meRank});
-  entries.filter(function(e){return !e.me}).forEach(function(e,i){
-   var k=free[i];
-   slots+=chSlot(P[k][0],P[k][1],chPhotoHTML(e.bot),'ساعات: '+(e.m/60).toFixed(1));
-  });
+  var list=shown.map(function(x){return {name:x.b.name,m:x.m,b:x.b,me:false}});
+  list.push({name:'أنت',m:chStudentMin(act),me:true});
+  list.sort(function(a,b){return b.m-a.m});
+  var max=Math.max(list[0].m/60,1);
+  var fireLeft=2;
+  rows=list.map(function(e,i){
+   var h=e.m/60,f=h<=0?'ch-bear':(fireLeft>0&&h>0?(fireLeft--,'ch-fire'):'ch-gold');
+   var inner=e.me?chMeInner():chPhotoHTML(e.b);
+   return '<div class="chrow'+(e.me?' me':'')+'"><span class="chrank">'+(i<3?['🥇','🥈','🥉'][i]:i+1)+'</span>'+
+    '<div class="chf sm '+f+'"><div class="chi">'+inner+'</div>'+chSmBadge(f)+'</div>'+
+    '<div class="chmid"><div class="chn">'+chEsc(e.name)+(e.me?' · أنت':'')+'</div><div class="chbar"><i style="width:'+Math.min(100,h/max*100).toFixed(0)+'%"></i></div></div>'+
+    '<b class="chval">'+h.toFixed(1)+'</b></div>';
+  }).join('');
+  status='<p class="chmot">'+chEsc(chMotive(chStanding(act,now),act))+'</p><p class="chtime">متبقي '+chLeft(act.endAt)+' حتى منتصف الليل</p>';
+ }else{
+  action='<div style="margin-top:12px">'+chButton('group','إنشاء التحدي الجماعي')+'</div>';
  }
- var av=chAvatar();
- var meInner=av?'<img src="'+av+'" alt="" style="width:100%;height:100%;object-fit:cover">':'🧑‍🚀';
- var mpos=[[50,-10],[18,100],[82,100],[50,230],[18,340],[82,340]];
- var meSlot=chSlot(mpos[meRank||0][0],mpos[meRank||0][1],meInner,'ساعاتي: '+meH.toFixed(1),'chPickPhoto()');
- var board='<div style="position:relative;height:470px;margin:10px 0">'+meSlot+slots+'</div>';
- var status=act?'<p class="muted" style="text-align:center">'+chEsc(chMotive(chStanding(act,now),act))+' · متبقي '+chLeft(act.endAt)+' (حتى منتصف الليل)</p>':'';
- var action=act?'':'<div class="taskbox" style="margin-top:8px">'+chButton('group','إنشاء التحدي الجماعي')+'</div>';
- showModal('<h2>👥 تحدي جماعي</h2><p class="muted" style="text-align:center">فريقان من 10 منافسين. تفوّق على الفريقين لتربح 100 نجمة. اضغط صورتك لاختيار صورة حسابك.</p>'+banner+board+status+action+
-  '<input type="file" id="chPhotoInput" accept="image/*" style="display:none" onchange="chSetPhoto(this)">'+
-  '<button class="btn soft" style="margin-top:8px" onclick="closeModal()">رجوع</button>');
+ showModal(chShell('👥 تحدي جماعي','فريقان من 10 · تفوّق على الفريقين لتربح 100 نجمة','<div class="chlist">'+rows+'</div>'+status+action));
 }
 window.chCreate=function(type){
  var now=Date.now(),c;
@@ -2528,6 +2549,7 @@ window.openEvent=function(i){
  return __prevOpenEvent.apply(this,arguments);
 };
 setInterval(function(){chSettle();chAnnounce()},60000);
+setInterval(function(){try{recordStudy();updateAchievements()}catch(e){}},60000);
 chSettle();chAnnounce();
 })();
 </script>
@@ -3412,4 +3434,52 @@ html[data-mjts] .nav button.active span{background:var(--tact)!important}
  document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
 })();
 </script>
+<script>setInterval(function(){var l=document.getElementById('leaderlist');var sec=document.getElementById('leaderboard');if(!l||!sec||!sec.classList.contains('active')||!window.renderLeaders)return;var a=document.querySelector('.tabrow button.sel');window.renderLeaders(a?a.textContent.trim():'توب اليوم')},3000);</script>
+<style>
+.chwrap{direction:rtl;text-align:center;color:var(--ch-text,#f3dcff)}
+.chtop h2{margin:0;font-size:21px}
+.chtop small{display:block;color:#c9aee0;font-size:12.5px;margin-top:4px}
+.chduel{display:flex;align-items:center;justify-content:center;gap:6px;margin:16px 0 4px}
+.chvs{font-weight:900;font-size:14px;color:#f5b8ff;background:#3b2250;border:1px solid #5a3f70;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;flex:none}
+.chp{display:flex;flex-direction:column;align-items:center;gap:4px;width:118px}
+.chf{position:relative;width:98px;height:98px;border-radius:50%;display:grid;place-items:center;flex:none}
+.chf::before{content:"";position:absolute;inset:0;border-radius:50%}
+.chf.sm{width:50px;height:50px}
+.chi{position:absolute;inset:5px;border-radius:50%;overflow:hidden;background:#1a0f26;display:flex;align-items:center;justify-content:center;font-size:38px;z-index:1}
+.chf.sm .chi{inset:3px;font-size:20px}
+.chi img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-gold::before{background:linear-gradient(135deg,#f5d77a,#b8862b)}
+.ch-fire{animation:chPulse 1.6s ease-in-out infinite}
+.ch-fire::before{background:conic-gradient(#ff3d00,#ffb300,#ff3d00,#ff7a00,#ff3d00);animation:chSpin 2.4s linear infinite;box-shadow:0 0 16px #ff6a00aa}
+.ch-bear{animation:chBreath 3.2s ease-in-out infinite}
+.ch-bear::before{background:repeating-conic-gradient(#b07a45 0 12deg,#5b3a1e 12deg 24deg)}
+.chb{position:absolute;z-index:2;line-height:1;animation:chBob 1.2s ease-in-out infinite}
+.chflame{font-size:24px;top:-8px;right:-6px}
+.chf.sm .chb{font-size:13px;top:-5px;right:-5px}
+.chf.sm .chzz{font-size:12px;top:-6px;left:-6px;right:auto}
+.chzz{font-size:18px;top:-10px;left:-8px;animation-duration:2.4s}
+.chbr{font-size:24px;bottom:-6px;right:-6px;animation-duration:3.2s}
+.chn{font-weight:800;font-size:14px;color:#fff}
+.chh{font-size:12.5px;color:#c9aee0}
+.chbarrow{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px}
+.chbarrow span{width:44px;text-align:left;font-weight:800;color:#fff}
+.chbar{flex:1;height:8px;border-radius:8px;background:#3d2a50;overflow:hidden}
+.chbar i{display:block;height:100%;background:var(--ch-accent,linear-gradient(90deg,#d63fc0,#f5b8ff));border-radius:8px}
+.chteams{display:flex;gap:8px;margin:14px 0 6px}
+.chteam{flex:1;border-radius:14px;background:#24163a;border:1px solid #4a3360;padding:8px;font-size:13px}
+.chteam span{display:block;color:#c9aee0;font-size:12px;margin-top:2px}
+.chlist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.chrow{display:flex;align-items:center;gap:10px;background:var(--ch-card,#24163a);border:1px solid var(--ch-border,#4a3360);border-radius:16px;padding:8px 10px;text-align:right}
+.chrow.me{border-color:#f5b8ff;background:#3a1f4d}
+.chrank{width:26px;text-align:center;font-weight:800;flex:none}
+.chmid{flex:1;min-width:0}
+.chmid .chn{font-size:14px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chval{font-size:14px;flex:none}
+.chmot{font-size:14px;color:#f3dcff;margin:14px 0 2px;font-weight:700}
+.chtime{font-size:12.5px;color:#c9aee0;margin:0}
+@keyframes chSpin{to{transform:rotate(360deg)}}
+@keyframes chPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@keyframes chBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+@keyframes chBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+</style>
 </body></html>
