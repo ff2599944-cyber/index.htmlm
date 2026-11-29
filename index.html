@@ -561,7 +561,7 @@ function showActiveSession(){
 function beginStudySession(){
  closeModal();
  let isOpen=sessionState.mode==='open';
- sessionState.phase='focus';sessionState.autoBreaks=0;sessionState.remaining=isOpen?0:sessionState.duration*60;
+ sessionState.phase='focus';sessionState.autoBreaks=0;sessionState.hourRewarded=false;sessionState.remaining=isOpen?0:sessionState.duration*60;
  sessionState.targetFocusSeconds=isOpen?0:sessionState.duration*60;
  sessionState.focusElapsed=0;sessionState.completedFocus=0;sessionState.running=true;sessionState.lastTick=Date.now();sessionState.startedAt=sessionState.lastTick;
  showActiveSession();updateFloatingTimer();runSessionClock();mjPipPrepare();if('Notification' in window&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}
@@ -587,7 +587,7 @@ function runSessionClock(){
  if(sessionState.phase==='focus'){
    const previousFocus=sessionState.focusElapsed;sessionState.focusElapsed+=delta;studySeconds+=delta;tradeStudyMinutes+=delta/60;
    const fullHours=Math.floor(studySeconds/3600);
-   if(previousFocus<3600&&sessionState.focusElapsed>=3600){rewardedHours=Math.max(rewardedHours,fullHours);addStars(3);showRewardPopup(3)}else if(fullHours>rewardedHours){rewardedHours=fullHours}
+   if(!sessionState.hourRewarded&&sessionState.focusElapsed>=3600){sessionState.hourRewarded=true;rewardedHours=Math.max(rewardedHours,fullHours);addStars(3);showRewardPopup(3)}else if(fullHours>rewardedHours){rewardedHours=fullHours}
    growCrops(delta); // crops grow by whole study seconds
    if(sessionState.mode!=='open')sessionState.remaining=Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed);
    if(sessionState.mode!=='open'&&sessionState.remaining<=0){finishStudySession();return}
@@ -695,7 +695,7 @@ function mjStopGate(retry){
   onOk:()=>{if(!sessionState.running)return;sessionState.penalized=true;applyEarlyStopPenalty();if(retry)retry()}});
  return false;
 }
-function finishStudySession(){
+function finishStudySession(){if(sessionState.focusElapsed>=3600&&!sessionState.hourRewarded){sessionState.hourRewarded=true;addStars(3);showRewardPopup(3)}
  if(!sessionState.running)return;
  if(!mjStopGate(()=>finishStudySession()))return;
  sessionState.running=false;clearInterval(sessionState.interval);
