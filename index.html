@@ -399,6 +399,7 @@ function mjResetAllAchievements(){
  if(!confirm('متأكد؟ سيتم تصفير ساعات الدراسة والإنجازات والنجوم والمشتريات نهائياً على هذا الجهاز.'))return;
  try{
   sessionState.running=false;clearInterval(sessionState.interval);closeModal();
+  localStorage.removeItem('mj_session_state_v1');
   localStorage.setItem('mj_achievements_reset_v1','1');
   stars=0;studySeconds=0;rewardedHours=0;totalSessions=0;successfulSessions=0;todayStudyHours=0;seasonStudyHours=0;studyByDay={};studyPenalty={};__studyLast=null;studyStreak=0;bestStudyStreak=0;tradeStudyMinutes=0;profit=0;
   owned=[];if(typeof ownedCustom!=='undefined')ownedCustom=[];
@@ -494,8 +495,8 @@ async function mjPipToggle(silent){
  }catch(e){if(!silent)toast('تعذر فتح النافذة العائمة')}
 }
 try{navigator.mediaSession&&navigator.mediaSession.setActionHandler('enterpictureinpicture',()=>mjPipToggle(true))}catch(e){}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&sessionState.running&&!document.pictureInPictureElement)mjPipToggle(true)});
-window.addEventListener('pagehide',()=>{if(sessionState.running&&!document.pictureInPictureElement)mjPipToggle(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveSessionState();if(sessionState.running&&!document.pictureInPictureElement)mjPipToggle(true)}});
+window.addEventListener('pagehide',()=>{saveSessionState();if(sessionState.running&&!document.pictureInPictureElement)mjPipToggle(true)});
 function mjLeaveNotify(){
  if(!sessionState.running||!('Notification' in window)||Notification.permission!=='granted')return;
  const n=Math.max(0,sessionState.remaining),h=Math.floor(n/3600),m=Math.floor(n%3600/60),sec=n%60;
@@ -521,6 +522,46 @@ function updateFloatingTimer(){
 }
 function closeModal(){document.getElementById('modal').classList.remove('show');updateFloatingTimer()}
 let sessionState={duration:60,mode:'25/5',remaining:1500,phase:'focus',running:false,interval:null,startedAt:0,completedFocus:0,focusElapsed:0,lastTick:0,targetFocusSeconds:3600};
+/* ===== حفظ واستعادة جلسة الدراسة (تبقى الجلسة شغالة حتى لو أغلقت التطبيق وفتحته من جديد) ===== */
+const MJ_SESSION_KEY='mj_session_state_v1';
+function saveSessionState(){
+ try{
+  if(!sessionState.running){localStorage.removeItem(MJ_SESSION_KEY);return}
+  localStorage.setItem(MJ_SESSION_KEY,JSON.stringify({duration:sessionState.duration,mode:sessionState.mode,remaining:sessionState.remaining,phase:sessionState.phase,focusElapsed:sessionState.focusElapsed,targetFocusSeconds:sessionState.targetFocusSeconds,autoBreaks:sessionState.autoBreaks||0,hourRewarded:!!sessionState.hourRewarded,penalized:!!sessionState.penalized,returnToNoteId:sessionState.returnToNoteId||null,savedAt:Date.now()}));
+ }catch(e){}
+}
+function clearSavedSessionState(){try{localStorage.removeItem(MJ_SESSION_KEY)}catch(e){}}
+function restoreSessionState(){
+ try{
+  const raw=localStorage.getItem(MJ_SESSION_KEY);if(!raw)return;
+  const s=JSON.parse(raw);if(!s)return;
+  const awaySeconds=Math.max(0,Math.floor((Date.now()-(s.savedAt||Date.now()))/1000));
+  sessionState=Object.assign(sessionState,{duration:s.duration,mode:s.mode,phase:s.phase,remaining:s.remaining,focusElapsed:s.focusElapsed,targetFocusSeconds:s.targetFocusSeconds,autoBreaks:s.autoBreaks||0,hourRewarded:!!s.hourRewarded,penalized:!!s.penalized,returnToNoteId:s.returnToNoteId||null,running:true,lastTick:Date.now()});
+  if(awaySeconds>0){
+   if(sessionState.phase==='focus'){
+    sessionState.focusElapsed+=awaySeconds;studySeconds+=awaySeconds;tradeStudyMinutes+=awaySeconds/60;
+    const fullHours=Math.floor(studySeconds/3600);
+    if(!sessionState.hourRewarded&&sessionState.focusElapsed>=3600){sessionState.hourRewarded=true;rewardedHours=Math.max(rewardedHours,fullHours)}else if(fullHours>rewardedHours){rewardedHours=fullHours}
+    growCrops(awaySeconds);
+    if(sessionState.mode!=='open')sessionState.remaining=Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed);
+   }else{
+    sessionState.remaining=Math.max(0,sessionState.remaining-awaySeconds);
+    if(sessionState.remaining<=0){sessionState.phase='focus';sessionState.remaining=sessionState.mode==='open'?0:Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed)}
+   }
+  }
+  recordStudy();
+  if(sessionState.mode!=='open'&&sessionState.phase==='focus'&&sessionState.remaining<=0){
+   sessionState.running=false;
+   if(sessionState.focusElapsed>0){totalSessions++;successfulSessions++;recordStudy();updateAchievements()}
+   clearSavedSessionState();
+   setTimeout(()=>toast('أنهينا جلستك السابقة تلقائياً وحفظنا '+formatStudyTime(sessionState.focusElapsed)),600);
+   return;
+  }
+  showActiveSession();runSessionClock();updateFloatingTimer();mjPipPrepare();
+  setTimeout(()=>toast('أكملنا جلستك من حيث توقفت'),600);
+ }catch(e){}
+}
+restoreSessionState();
 function openTimer(noteBookId=null){
  if(sessionState.running){showActiveSession();return}
  sessionState={duration:60,mode:'25/5',remaining:1500,phase:'focus',running:false,interval:null,startedAt:0,completedFocus:0,focusElapsed:0,lastTick:0,targetFocusSeconds:3600,returnToNoteId:noteBookId||null};
@@ -564,7 +605,7 @@ function beginStudySession(){
  sessionState.phase='focus';sessionState.autoBreaks=0;sessionState.hourRewarded=false;sessionState.remaining=isOpen?0:sessionState.duration*60;
  sessionState.targetFocusSeconds=isOpen?0:sessionState.duration*60;
  sessionState.focusElapsed=0;sessionState.completedFocus=0;sessionState.running=true;sessionState.lastTick=Date.now();sessionState.startedAt=sessionState.lastTick;
- showActiveSession();updateFloatingTimer();runSessionClock();mjPipPrepare();if('Notification' in window&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}
+ showActiveSession();updateFloatingTimer();runSessionClock();mjPipPrepare();saveSessionState();if('Notification' in window&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}
 }
 function paintSessionClock(){
  const el=document.getElementById('sessionClock');if(!el)return;
@@ -601,11 +642,11 @@ function runSessionClock(){
    if(sessionState.remaining===0){sessionState.phase='focus';sessionState.remaining=sessionState.mode==='open'?0:Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed);toast('انتهت الاستراحة، عُد للدراسة')}
  }
  recordStudy();
- updateAchievements();paintSessionClock();updateFloatingTimer();
+ updateAchievements();paintSessionClock();updateFloatingTimer();saveSessionState();
  },250);
 }
 function mjBreakAlert(){try{const C=window.AudioContext||window.webkitAudioContext;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.25;o.start();o.stop(c.currentTime+.8)}catch(e){}try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}mjDialog({icon:'⏸️',title:'استراحة 5 دقائق',body:'ذاكرت 30 دقيقة متواصلة، خذ استراحة قصيرة. بعد 5 دقائق يرجع التركيز تلقائياً.',stay:'تمام',ok:'إغلاق',onOk:()=>{}})}
-function takeEarlyBreak(){if(sessionState.phase==='focus'){sessionState.phase='break';sessionState.remaining=(sessionState.mode==='50/10'?600:300);paintSessionClock();toast('بدأت الاستراحة')}}
+function takeEarlyBreak(){if(sessionState.phase==='focus'){sessionState.phase='break';sessionState.remaining=(sessionState.mode==='50/10'?600:300);paintSessionClock();saveSessionState();toast('بدأت الاستراحة')}}
 function closeSessionView(){const noteId=sessionState.returnToNoteId;closeModal();if(noteId)tbOpenNoteBook(noteId)}
 /* ===== منع إيقاف التايمر قبل 30 دقيقة ===== */
 const MIN_FREE_STOP_SECONDS=1800,EARLY_STOP_PENALTY_SECONDS=7200,EARLY_STOP_PENALTY_STARS=2;
@@ -698,11 +739,11 @@ function mjStopGate(retry){
 function finishStudySession(){if(sessionState.focusElapsed>=3600&&!sessionState.hourRewarded){sessionState.hourRewarded=true;addStars(3);showRewardPopup(3)}
  if(!sessionState.running)return;
  if(!mjStopGate(()=>finishStudySession()))return;
- sessionState.running=false;clearInterval(sessionState.interval);
+ sessionState.running=false;clearInterval(sessionState.interval);clearSavedSessionState();
  if(sessionState.focusElapsed>0){totalSessions++;successfulSessions++;recordStudy();updateAchievements();toast('تم حفظ '+formatStudyTime(sessionState.focusElapsed)+' في إنجازاتك')}
  sessionState.returnToNoteId=null;closeModal();updateFloatingTimer();
 }
-function resetSession(){sessionState.running=false;clearInterval(sessionState.interval);closeModal();openTimer()}
+function resetSession(){sessionState.running=false;clearInterval(sessionState.interval);clearSavedSessionState();closeModal();openTimer()}
 function cancelStudySession(){finishStudySession()}
 const eventData=[['☑','مهام اليوم','اختر 3 مهام واربح 10 نجوم','10'],['⌛','مجموع دراستي','كل ساعاتك في مجرتي','—'],['🏪','التجارة','متاجر تربح من دراستك','+10'],['🌲','المزرعة','ازرع واحصد وبع','—'],['🏆','تحدي الموسم','هدفك وتقدمك والمكافأة','8+'],['🏅','الإنجازات','تابع تقدمك ومكافآتك','—'],['♙','تحدي فردي','النتيجة ومنافسة مباشرة','8+'],['⟲','التعويض','تعويض سريع من هنا','—'],['👥','تحدي جماعي','نافسوا معاً','10+'],['👪','تحديات الأصدقاء','شارك أصدقاءك','30+']];
 document.getElementById('eventgrid').innerHTML=eventData.map((e,i)=>`<div class="tile" onclick="openEvent(${i})"><div class="row"><span class="ico">${e[0]}</span>${e[3]!=='—'?`<span class="pill gold">⭐ ${e[3]}</span>`:''}</div><div><b>${e[1]}</b><small>${e[2]}</small></div></div>`).join('');
@@ -1786,7 +1827,18 @@ function tbHome(){let h='';
  Q('#tbMain').innerHTML=h;
  if(!TB.listsOnly&&!TB.query&&TB.tab==='all'&&!TB.feed.length&&!TB.feedSt)loadFeed();
  if(TB.tab==='mine'&&!TB.mineLoaded&&!TB.query&&!TB.listsOnly)loadMine()}
-const _openTube=openTube;openTube=function(){_openTube()};
+const _openTube=openTube;
+openTube=function(){
+ if(typeof sessionState!=='undefined'&&sessionState.running){_openTube();return}
+ showModal(`<div style="direction:rtl;text-align:center">
+ <div style="width:48px;height:5px;background:#d8e4e0;border-radius:9px;margin:0 auto 20px"></div>
+ <div style="font-size:46px">⏱</div>
+ <h2 style="margin:8px 0 6px">قبل الدخول إلى مجرتي تيوب</h2>
+ <p class="muted" style="font-size:15px">هل تريد فتح جلسة تايمر الآن؟</p>
+ <button class="btn" style="margin-top:18px" onclick="closeModal();openTimer()">▶ دخول إلى جلسة</button>
+ <button class="btn soft" style="margin-top:10px" onclick="closeModal();_openTube()">✕ إلغاء</button>
+ </div>`);
+};
 function tbTeacherReq(){sheet('<h3>إضافة مدرس</h3><input class="f" id="trq" placeholder="اكتب اسم المدرس"><button class="tb-big" onclick="tbSendTeacher()">إضافة</button><p class="muted">يُضاف إلى «مدرسي»، وتظهر محاضراته من البحث مباشرة.</p>')}
 function tbSendTeacher(){const v=(Q('#trq').value||'').trim();if(!v)return;TS.teachers.push({id:'t:'+v,name:v,following:true});tsave();TB.mineLoaded=false;closeSheet();tt('تمت إضافة المدرس ✓');tbGo('home')}
 
