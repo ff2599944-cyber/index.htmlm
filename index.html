@@ -1315,6 +1315,7 @@ function collectTrade(){
 }
 function applyTradeStudyMinutes(minutes){
  rolloverProfit();
+ if(!owned.length){tradeStudyMinutes=0;updatePending();return}
  tradeStudyMinutes+=minutes||0;
  let earned=0,hours=0;
  while(tradeStudyMinutes>=60){
@@ -2709,6 +2710,7 @@ function apply(s){if(!s)return;try{
  if(Array.isArray(s.plots)&&s.plots.length===9)plots=s.plots;
 }catch(e){}
  try{sync();updateAchievements();drawPlots()}catch(e){}
+ try{if(localStorage.getItem('mj_trade_fix_v1')!=='1'){tradePending=0;tradeStudyMinutes=0;profit=0;localStorage.setItem('mj_trade_fix_v1','1')}}catch(e){}
  try{if(typeof renderMyShops==='function')renderMyShops();if(typeof renderBuildings==='function')renderBuildings();if(typeof updateProfit==='function')updateProfit();if(typeof updatePending==='function')updatePending()}catch(e){}}
 function names(){['username','settingsname','achName'].forEach(function(i){var e=document.getElementById(i);if(e)e.textContent=profileName});window.mjxSyncName&&mjxSyncName()}
 try{const savedStudy=localStorage.getItem('mj_total_study_seconds_v2');if(savedStudy!==null&&localStorage.getItem('mj_achievements_reset_v1')!=='1')studySeconds=Math.max(studySeconds,Number(savedStudy)||0);rewardedHours=Math.floor(studySeconds/3600);recordStudy();updateAchievements();setInterval(()=>{try{localStorage.setItem('mj_total_study_seconds_v2',String(studySeconds))}catch(e){}},2000)}catch(e){}
