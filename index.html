@@ -2387,7 +2387,7 @@ function tbSettings(){const fin=allLectures().filter(v=>v.finished).length;
  '<div class="tb-sh">المحاضرات والمدرسون</div><div class="tb-set">'+
  '<div class="r"><span class="ic">↻</span><span class="tx">أكمل آخر محاضرة تلقائياً</span>'+swb(TS.set.autoNext,'tgl(\'autoNext\')')+'</div>'+
  '<button class="r" onclick="tbManageTeachers()"><span class="ic">🎓</span><span class="tx">مدرسي</span><span class="v">'+followed().length+'</span><span class="ch">‹</span></button>'+
- '<button class="r" onclick="tbTeacherReq()"><span class="ic">👤＋</span><span class="tx">اطلب إضافة مدرس</span><span class="ch">‹</span></button></div>'+
+ '<button class="r" onclick="tbTeacherReq()"><span class="ic">👤＋</span><span class="tx">استيراد قناة مدرس<small>كل القوائم وكل الفيديوهات تلقائياً</small></span><span class="ch">‹</span></button></div>'+
  '<div class="tb-sh">يوتيوب</div><div class="tb-set"><div class="r" style="display:block"><span class="tx">مفتاح YouTube Data API v3</span><input class="f" id="tbKey" type="password" dir="ltr" style="width:100%;border:1px solid #c6d6cf;border-radius:14px;padding:12px;margin-top:8px;font:inherit" value="'+esc(TS.key)+'" placeholder="لتفعيل البحث واستيراد القوائم"><button class="tb-big" onclick="TS.key=Q(\'#tbKey\').value.trim();tsave();tt(\'تم حفظ المفتاح على جهازك\')">حفظ المفتاح</button></div>'+
  '<button class="r" onclick="TB.prov=(TB.prov+1)%4;tt(\'المشغّل المفضل: \'+PROV_NAMES[TB.prov])"><span class="ic">▶</span><span class="tx">تبديل مشغّل الفيديو<small>إذا ظهر خطأ 153 جرّب مشغّلاً بديلاً</small></span><span class="v">'+PROV_NAMES[TB.prov%4]+'</span></button></div>'}
 function tbCycle(k,arr,names){TS.set[k]=arr[(arr.indexOf(TS.set[k])+1)%arr.length];tsave();const s=Q('#tbSide');if(s)s.className='tb-sidetm '+(TS.set.sideTimer?'show ':'')+TS.set.sideShape;tbSettings();tt('الشكل: '+names[TS.set[k]]);document.body.dataset.tbstyle=TS.set.topStyle;applyTopStyle()}
@@ -2555,8 +2555,70 @@ openTube=function(){
  <button class="btn soft" style="margin-top:10px" onclick="closeModal();_openTube()">✕ إلغاء</button>
  </div>`);
 };
-function tbTeacherReq(){sheet('<h3>إضافة مدرس</h3><input class="f" id="trq" placeholder="اكتب اسم المدرس"><button class="tb-big" onclick="tbSendTeacher()">إضافة</button><p class="muted">يُضاف إلى «مدرسي»، وتظهر محاضراته من البحث مباشرة.</p>')}
+function tbTeacherReq(){sheet('<h3>استيراد قناة مدرس</h3><p class="muted">الصق رابط القناة أو @اسمها أو معرّفها (UC...) وتُجلب كل قوائم التشغيل وكل الفيديوهات تلقائياً وتظهر بنفس التصميم.</p><input class="f" id="trq" dir="ltr" placeholder="https://youtube.com/@name  أو  UCxxxxxxxxxxxxxxxxxxxxxx"><button class="tb-big" id="tbImpBtn" onclick="tbImportChannel()">استيراد كل القوائم والفيديوهات</button><div id="tbImpMsg" class="muted" style="margin-top:10px;min-height:1.6em"></div><button class="tb-big ghost" onclick="tbSendTeacher()">إضافة الاسم فقط (بدون استيراد)</button><p class="muted">يحتاج مفتاح YouTube Data API v3 المحفوظ في الإعدادات.</p>')}
 function tbSendTeacher(){const v=(Q('#trq').value||'').trim();if(!v)return;TS.teachers.push({id:'t:'+v,name:v,following:true});tsave();TB.mineLoaded=false;closeSheet();tt('تمت إضافة المدرس ✓');tbGo('home')}
+
+/* ---------- import a whole YouTube channel: every playlist + every video ---------- */
+async function ytApi(path,params){
+ const q=new URLSearchParams(Object.assign({},params,{key:TS.key})).toString();
+ const r=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+q),d=await r.json();
+ if(!r.ok)throw Error((d.error&&d.error.message)||('HTTP '+r.status));
+ return d}
+async function ytAll(path,params,cap){
+ let out=[],tok='';
+ do{const d=await ytApi(path,Object.assign({maxResults:50},params,tok?{pageToken:tok}:{}));out=out.concat(d.items||[]);tok=d.nextPageToken||''}while(tok&&out.length<cap);
+ return out}
+async function ytChannelInfo(input){
+ input=String(input||'').trim().replace(/\s+/g,'');let q=null,m;
+ if((m=input.match(/UC[\w-]{22}/)))q={id:m[0]};
+ else if((m=input.match(/@([^\/?#&]+)/)))q={forHandle:'@'+decodeURIComponent(m[1])};
+ else if((m=input.match(/\/user\/([^\/?#&]+)/)))q={forUsername:decodeURIComponent(m[1])};
+ else{const name=(input.match(/\/c\/([^\/?#&]+)/)||[])[1]||input;
+  const s=await ytApi('search',{part:'snippet',type:'channel',maxResults:1,q:decodeURIComponent(name)});
+  const it=(s.items||[])[0];if(!it)throw Error('لم يتم العثور على القناة');
+  q={id:(it.snippet&&it.snippet.channelId)||(it.id&&it.id.channelId)}}
+ const d=await ytApi('channels',Object.assign({part:'snippet,contentDetails'},q));
+ const c=(d.items||[])[0];if(!c)throw Error('لم يتم العثور على القناة');
+ return{id:c.id,title:c.snippet.title,uploads:c.contentDetails.relatedPlaylists.uploads}}
+async function tbImportChannel(){
+ const inp=Q('#trq'),msg=Q('#tbImpMsg'),btn=Q('#tbImpBtn');
+ const say=t=>{const m=Q('#tbImpMsg');if(m)m.textContent=t};
+ if(!TS.key){say('أضف مفتاح YouTube Data API v3 من الإعدادات أولاً.');return}
+ const v=(inp&&inp.value||'').trim();if(!v){say('الصق رابط القناة أولاً.');return}
+ if(btn)btn.disabled=true;
+ try{
+  say('جارٍ التعرّف على القناة...');
+  const ch=await ytChannelInfo(v);
+  say('جارٍ جلب قوائم التشغيل...');
+  const pls=await ytAll('playlists',{part:'snippet,contentDetails',channelId:ch.id},500);
+  const jobs=[{id:'yt_'+ch.uploads,name:ch.title+' — كل الفيديوهات',pid:ch.uploads}].concat(pls.map(p=>({id:'yt_'+p.id,name:p.snippet.title,pid:p.id})));
+  const all=new Set();let listCount=0;
+  for(let i=0;i<jobs.length;i++){
+   const j=jobs[i];say('جارٍ جلب «'+j.name+'» ('+(i+1)+' من '+jobs.length+')...');
+   let items=[];try{items=await ytAll('playlistItems',{part:'snippet',playlistId:j.pid},1000)}catch(e){continue}
+   const ids=[];
+   items.forEach((x,k)=>{const s=x.snippet||{},vid=s.resourceId&&s.resourceId.videoId;
+    if(!vid||s.title==='Private video'||s.title==='Deleted video')return;
+    const rec={id:vid,title:s.title,channel:s.videoOwnerChannelTitle||s.channelTitle||ch.title,chId:s.videoOwnerChannelId||ch.id};
+    if(!TS.lectures[vid])TS.lectures[vid]=Object.assign({finished:false,pos:0,dur:0,addedAt:Date.now()-k,subject:null},rec);
+    else Object.assign(TS.lectures[vid],{title:rec.title||TS.lectures[vid].title,channel:rec.channel||TS.lectures[vid].channel,chId:rec.chId||TS.lectures[vid].chId});
+    if(!ids.includes(vid))ids.push(vid);all.add(vid)});
+   if(!ids.length)continue;
+   let L=TS.lists.find(l=>l.id===j.id);if(!L){L={id:j.id,name:j.name,ids:[]};TS.lists.push(L)}
+   L.name=j.name;L.ids=ids;listCount++}
+  const need=[...all].filter(id=>!(TS.lectures[id]&&TS.lectures[id].dur));
+  for(let i=0;i<need.length;i+=50){say('جارٍ جلب مدد الفيديوهات ('+Math.min(i+50,need.length)+' من '+need.length+')...');
+   try{const d=await ytApi('videos',{part:'contentDetails',id:need.slice(i,i+50).join(',')});(d.items||[]).forEach(x=>{if(TS.lectures[x.id])TS.lectures[x.id].dur=isoDur(x.contentDetails.duration)})}catch(e){}}
+  let t=TS.teachers.find(x=>x.id===ch.id);if(!t){t={id:ch.id,name:ch.title,following:true};TS.teachers.push(t)}else{t.name=ch.title;t.following=true}
+  tsave();TB.results=[];TB.query='';TB.mineLoaded=false;TB.listsOnly=true;closeSheet();tbGo('home');
+  tt('تم استيراد '+listCount+' قائمة و '+all.size+' فيديو ✓')
+ }catch(e){say('تعذّر الاستيراد: '+(e&&e.message||e));if(btn)btn.disabled=false}}
+/* «مدرسي»: show the imported videos of followed channels (plus a name search for manually-added teachers) */
+async function loadMine(){TB.mineLoaded=true;const fl=followed();if(!fl.length){TB.mine=[];return}
+ const local=allLectures().filter(v=>fl.some(t=>t.id===v.chId));
+ const names=fl.filter(t=>!/^UC[\w-]{22}$/.test(t.id)).map(t=>t.name).slice(0,4);let remote=[];
+ if(names.length){TB.feedSt='loading';tbHome();const rs=await Promise.allSettled(names.map(n=>apiList('search',n)));remote=setMeta(rs.filter(r=>r.status==='fulfilled').flatMap(r=>r.value))}
+ TB.mine=local.concat(remote.filter(r=>!local.some(l=>l.id===r.id)));TB.feedSt=TB.mine.length?'':'err';tbHome()}
 
 /* ---------- player: video يعمل داخل التطبيق ---------- */
 function currentList(){if(TB.page==='list')return(TS.lists.find(x=>x.id===TB.listId)||{ids:[]}).ids.slice();if(TB.page==='subject')return allLectures().filter(v=>v.subject===TB.subjectId).map(v=>v.id);return TB.visible.length?TB.visible.slice():allLectures().map(v=>v.id)}
@@ -4364,6 +4426,160 @@ async function shareStudyCertificate(){
 </style>
 
 
+<script>
+/* ===== مجرتي تيوب: صفحة قناة المدرس (المحاضرات + قوائم التشغيل) ===== */
+(function(){
+var CH_CACHE={};
+function ucOf(x){var m=String(x||'').match(/UC[\w-]{22}/);return m?m[0]:''}
+function enc(x){return encodeURIComponent(x)}
+function fixTh(a,base){try{var u=(a&&a.length?a[a.length-1].url:'')||'';if(u.indexOf('//')===0)u='https:'+u;else if(u.charAt(0)==='/')u=base?base+u:'';return u}catch(e){return ''}}
+function subsTxt(n){n=Number(n);if(!n||n<0)return '';var t=n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+' مليون':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+' ألف':String(n);return t+' مشترك'}
+function newCh(ref){var cid=ucOf(ref&&ref.cid)||ucOf(ref&&ref.id);return{cid:cid,name:(ref&&ref.name)||'',avatar:'',subs:'',view:'videos',videos:[],vNext:null,vSrv:null,vLoaded:false,vBusy:false,lists:[],lNext:null,lSrv:null,lLoaded:false,lBusy:false,pl:null,err:''}}
+function cur(){return TB.ch}
+function refresh(){if(TB.page!=='channel')return;var m=Q('#tbMain');if(!m)return;var y=m.scrollTop;tbChannel();m.scrollTop=y}
+
+/* ---------- جلب البيانات ---------- */
+async function resolveCh(ch){
+ if(ch.cid||!ch.name)return;
+ var r=await anyOk(SERVERS.map(async function(s){
+  if(s.t==='p'){var d=await jget(s.u+'/search?q='+enc(ch.name)+'&filter=channels');var x=(d.items||[]).find(function(i){return ucOf(i.url)});if(!x)throw 0;return{cid:ucOf(x.url),name:x.name||ch.name,avatar:x.thumbnail||''}}
+  var d2=await jget(s.u+'/api/v1/search?type=channel&q='+enc(ch.name));var y=(d2||[]).find(function(i){return i.authorId});if(!y)throw 0;return{cid:y.authorId,name:y.author||ch.name,avatar:fixTh(y.authorThumbnails,s.u)}}));
+ ch.cid=r.cid;if(r.avatar)ch.avatar=r.avatar;ch.name=ch.name||r.name;
+}
+function mapVid(x,ch,piped){var v=piped?nrmP(x):nrmI(x);if(!v.channel)v.channel=ch.name||'';if(!v.chId)v.chId=ch.cid;return v}
+async function vidsFrom(s,ch,tok){
+ if(s.t==='p'){
+  var d=await jget(tok?s.u+'/nextpage/channel/'+ch.cid+'?nextpage='+enc(tok):s.u+'/channel/'+ch.cid,10000);
+  var items=(d.relatedStreams||d.items||[]).filter(function(x){return x.url&&x.url.indexOf('watch')>-1}).map(function(x){return mapVid(x,ch,true)});
+  if(!items.length&&!tok)throw 0;
+  return{srv:s,items:items,next:d.nextpage||null,info:tok?null:{name:d.name,avatar:d.avatarUrl,subs:d.subscriberCount}}}
+ var d2=await jget(s.u+'/api/v1/channels/'+ch.cid+'/videos'+(tok?'?continuation='+enc(tok):''),10000);
+ var arr=Array.isArray(d2)?d2:(d2.videos||[]);var it=arr.filter(function(x){return x.videoId}).map(function(x){return mapVid(x,ch,false)});
+ if(!it.length&&!tok)throw 0;
+ var info=null;if(!tok){try{var c=await jget(s.u+'/api/v1/channels/'+ch.cid,8000);info={name:c.author,avatar:fixTh(c.authorThumbnails,s.u),subs:c.subCount}}catch(e){}}
+ return{srv:s,items:it,next:Array.isArray(d2)?null:(d2.continuation||null),info:info}}
+async function listsFrom(s,ch,tok){
+ if(s.t==='p'){
+  var data=ch.lData;
+  if(!tok||!data){var d=await jget(s.u+'/channel/'+ch.cid,10000);var tab=(d.tabs||[]).find(function(t){return t.name==='playlists'});if(!tab)throw 0;data=tab.data}
+  var p=await jget(s.u+'/channels/tabs?data='+enc(data)+(tok?'&nextpage='+enc(tok):''),10000);
+  ch.lData=data;
+  var items=(p.content||[]).map(function(x){var m=String(x.url||'').match(/list=([\w-]+)/);return m?{id:m[1],title:x.name,count:x.videos>0?x.videos:0,thumb:x.thumbnail||''}:null}).filter(Boolean);
+  if(!items.length&&!tok)throw 0;return{srv:s,items:items,next:p.nextpage||null}}
+ var d2=await jget(s.u+'/api/v1/channels/'+ch.cid+'/playlists'+(tok?'?continuation='+enc(tok):''),10000);
+ var arr=Array.isArray(d2)?d2:(d2.playlists||[]);
+ var it=arr.filter(function(x){return x.playlistId}).map(function(x){var th=(x.videos&&x.videos[0]&&x.videos[0].videoId)?thumb(x.videos[0].videoId):(/^https?:/.test(x.playlistThumbnail||'')?x.playlistThumbnail:'');return{id:x.playlistId,title:x.title,count:x.videoCount||0,thumb:th}});
+ if(!it.length&&!tok)throw 0;return{srv:s,items:it,next:d2.continuation||null}}
+async function plFrom(s,id,tok,ch){
+ if(s.t==='p'){
+  var d=await jget(tok?s.u+'/nextpage/playlists/'+id+'?nextpage='+enc(tok):s.u+'/playlists/'+id,10000);
+  var items=(d.relatedStreams||[]).filter(function(x){return x.url&&x.url.indexOf('watch')>-1}).map(function(x){return mapVid(x,ch,true)});
+  if(!items.length)throw 0;return{srv:s,items:items,next:d.nextpage||null}}
+ var page=tok||1;var d2=await jget(s.u+'/api/v1/playlists/'+id+(page>1?'?page='+page:''),10000);
+ var it=(d2.videos||[]).filter(function(x){return x.videoId}).map(function(x){return mapVid(x,ch,false)});
+ if(!it.length)throw 0;return{srv:s,items:it,next:it.length>=100?page+1:null}}
+function pick(srvs,more,saved){return more&&saved?[saved]:srvs}
+
+async function loadVideos(ch,more){
+ if(ch.vBusy||!ch.cid)return;if(!more&&ch.vLoaded)return;if(more&&!ch.vNext)return;
+ ch.vBusy=true;ch.err='';refresh();
+ try{var r=await anyOk(pick(SERVERS,more,ch.vSrv).map(function(s){return vidsFrom(s,ch,more?ch.vNext:null)}));
+  setMeta(r.items);ch.videos=more?ch.videos.concat(r.items.filter(function(x){return!ch.videos.some(function(y){return y.id===x.id})})):r.items;
+  ch.vNext=r.next;ch.vSrv=r.srv;ch.vLoaded=true;
+  if(r.info){if(r.info.name&&!ch.name)ch.name=r.info.name;if(r.info.avatar)ch.avatar=r.info.avatar;if(r.info.subs)ch.subs=subsTxt(r.info.subs)}
+ }catch(e){ch.err='تعذّر تحميل المحاضرات، تحقق من الاتصال وحاول مرة أخرى'}
+ ch.vBusy=false;refresh();if(TB.page==='channel')tbHead()}
+async function loadLists(ch,more){
+ if(ch.lBusy||!ch.cid)return;if(!more&&ch.lLoaded)return;if(more&&!ch.lNext)return;
+ ch.lBusy=true;ch.err='';refresh();
+ try{var r=await anyOk(pick(SERVERS,more,ch.lSrv).map(function(s){return listsFrom(s,ch,more?ch.lNext:null)}));
+  ch.lists=more?ch.lists.concat(r.items.filter(function(x){return!ch.lists.some(function(y){return y.id===x.id})})):r.items;if(more&&!r.items.some(function(x){return ch.lists.length}))r.next=null;ch.lNext=r.next;ch.lSrv=r.srv;ch.lLoaded=true;
+ }catch(e){ch.lLoaded=true;ch.lists=more?ch.lists:[];ch.lPages=0;ch.err=more?'تعذّر تحميل بقية القوائم، اضغط عرض المزيد':'لا توجد قوائم تشغيل لهذه القناة أو تعذّر تحميلها'}
+ ch.lBusy=false;refresh();
+ if(ch.lNext&&!ch.err&&(ch.lPages=(ch.lPages||0)+1)<40)loadLists(ch,true)}
+async function loadPl(ch,more){
+ var pl=ch.pl;if(!pl||pl.busy)return;if(more&&!pl.next)return;
+ pl.busy=true;pl.err='';refresh();
+ try{var r=await anyOk(pick(SERVERS,more,pl.srv).map(function(s){return plFrom(s,pl.id,more?pl.next:null,ch)}));
+  setMeta(r.items);pl.items=more?pl.items.concat(r.items.filter(function(x){return!pl.items.some(function(y){return y.id===x.id})})):r.items;pl.next=r.next;pl.srv=r.srv;pl.loaded=true;
+ }catch(e){pl.err='تعذّر تحميل القائمة'}
+ pl.busy=false;refresh()}
+
+/* ---------- فتح القناة ---------- */
+window.tbOpenChannel=async function(ref){
+ var ch=newCh(ref),key=ch.cid||('n:'+ch.name);
+ if(CH_CACHE[key]){ch=CH_CACHE[key]}else CH_CACHE[key]=ch;
+ ch.view=ch.view==='playlist'?'lists':ch.view;
+ TB.ch=ch;if(TB.page!=='channel')TB.chFrom=TB.page;
+ tbGo('channel');
+ try{
+  if(!ch.cid){ch.busyName=true;refresh();await resolveCh(ch);CH_CACHE[ch.cid]=ch;ch.busyName=false;
+   if(ref&&typeof ref.following!=='undefined'){ref.cid=ch.cid;try{tsave()}catch(e){}}}
+ }catch(e){ch.busyName=false;ch.err='تعذّر إيجاد القناة على يوتيوب';refresh();return}
+ loadVideos(ch)};
+window.tbChTab=function(v){var ch=cur();if(!ch)return;ch.view=v;if(v==='lists')ch.lPages=0;ch.err='';refresh();tbHead();if(v==='lists')loadLists(ch);else loadVideos(ch)};
+window.tbChMore=function(){var ch=cur();if(!ch)return;if(ch.view==='playlist')loadPl(ch,true);else if(ch.view==='lists')loadLists(ch,true);else loadVideos(ch,true)};
+window.tbChRetry=function(){var ch=cur();if(!ch)return;ch.err='';if(!ch.cid){tbOpenChannel({name:ch.name});return}
+ if(ch.view==='playlist'){ch.pl.loaded=false;loadPl(ch)}else if(ch.view==='lists'){ch.lLoaded=false;loadLists(ch)}else{ch.vLoaded=false;loadVideos(ch)}};
+window.tbChOpenList=function(i){var ch=cur();if(!ch)return;var l=ch.lists[i];if(!l)return;ch.pl={id:l.id,title:l.title,count:l.count,items:[],next:null,srv:null,busy:false,loaded:false,err:''};ch.view='playlist';refresh();tbHead();Q('#tbMain').scrollTop=0;loadPl(ch)};
+window.tbChPlay=function(id,from){var ch=cur();if(!ch)return;var src=(ch.view==='playlist'&&ch.pl)?ch.pl.items:ch.videos;setMeta(src);tbPlay(id,src.map(function(x){return x.id}),'channel')};
+window.tbChPlayAll=function(){var ch=cur();if(!ch||!ch.pl||!ch.pl.items.length)return;tbChPlay(ch.pl.items[0].id)};
+window.tbChFollow=function(){var ch=cur();if(!ch)return;
+ var t=TS.teachers.find(function(x){return(ch.cid&&(x.cid===ch.cid||ucOf(x.id)===ch.cid))||x.name===ch.name});
+ if(t){t.following=!t.following;if(ch.cid&&!t.cid)t.cid=ch.cid}else{TS.teachers.push({id:ch.cid||('t:'+ch.name),cid:ch.cid,name:ch.name,following:true})}
+ try{tsave()}catch(e){}TB.mineLoaded=false;refresh()};
+
+/* ---------- العرض ---------- */
+function vidCard(v){return '<button class="tb-card" onclick="tbChPlay(\''+esc(v.id)+'\')"><div class="tb-th"><img loading="lazy" src="'+esc(v.thumb||thumb(v.id))+'" alt=""><span class="pl">▶</span>'+(v.dur?'<span class="d">'+fmt(v.dur)+'</span>':'')+'</div><div class="t">'+esc(v.title)+'<small>'+esc(v.channel||'')+((lec(v.id)||{}).finished?' · ✓ أنهيتها':'')+'</small></div></button>'}
+function note(msg,retry){return '<div class="tb-empty"><div style="font-size:34px">⚠️</div>'+esc(msg)+(retry?'<button class="tb-big" onclick="tbChRetry()">إعادة المحاولة</button>':'')+'</div>'}
+function loading(){return '<div class="tb-empty"><div style="font-size:34px">⏳</div>جاري التحميل…</div>'}
+function moreBtn(next,busy){return next?'<button class="tb-big ghost" onclick="tbChMore()">'+(busy?'جاري التحميل…':'عرض المزيد')+'</button>':''}
+window.tbChannel=function(){
+ var ch=cur();if(!ch){tbGo('home');return}
+ var t=TS.teachers.find(function(x){return(ch.cid&&(x.cid===ch.cid||ucOf(x.id)===ch.cid))||x.name===ch.name});var fol=!!(t&&t.following);
+ var h='<div class="tb-ch" style="margin:4px 0 8px"><div class="av" style="width:76px;height:76px;overflow:hidden;cursor:default">'+(ch.avatar?'<img src="'+esc(ch.avatar)+'" alt="" style="width:100%;height:100%;object-fit:cover">':esc((ch.name||'?').replace(/^الاستاذ\s*/,'').charAt(0)))+'</div>'+
+  '<div style="flex:1;min-width:0"><div style="font-weight:900;font-size:18px;line-height:1.5">'+esc(ch.name||'القناة')+'</div><div class="nm" style="direction:rtl;cursor:default">'+esc(ch.subs||'')+'</div></div></div>'+
+  '<button class="tb-fol '+(fol?'':'off')+'" style="width:100%;margin-bottom:10px" onclick="tbChFollow()">'+(fol?'✓ متابَع':'متابعة')+'</button>';
+ if(ch.view==='playlist'&&ch.pl){var pl=ch.pl;
+  h+='<div class="tb-sec">☷ '+esc(pl.title||'قائمة')+(pl.count?' · '+pl.count+' محاضرة':'')+'</div>';
+  if(pl.items.length)h+='<button class="tb-big" style="margin:0 0 12px" onclick="tbChPlayAll()">▶ تشغيل الكل</button>';
+  if(pl.err&&!pl.items.length)h+=note(pl.err,true);else if(!pl.items.length)h+=loading();
+  else h+=pl.items.map(vidCard).join('')+(pl.err?note(pl.err,false):'')+moreBtn(pl.next,pl.busy);
+ }else{
+  h+='<div class="tb-seg"><button class="'+(ch.view==='lists'?'':'on')+'" onclick="tbChTab(\'videos\')">المحاضرات</button><button class="'+(ch.view==='lists'?'on':'')+'" onclick="tbChTab(\'lists\')">القوائم</button></div>';
+  if(ch.view==='lists'){
+   if(ch.lists.length)h+=ch.lists.map(function(l,i){return '<button class="tb-card" onclick="tbChOpenList('+i+')"><div class="tb-th">'+(l.thumb?'<img loading="lazy" src="'+esc(l.thumb)+'" alt="">':'')+'<span class="d">☷ '+(l.count||'')+' محاضرة</span></div><div class="t">'+esc(l.title)+'<small>'+(l.count?l.count+' محاضرة':'قائمة تشغيل')+'</small></div></button>'}).join('')+(ch.err?note(ch.err,false):'')+moreBtn(ch.lNext,ch.lBusy);
+   else if(ch.lBusy||!ch.lLoaded)h+=loading();else h+=note(ch.err||'لا توجد قوائم تشغيل',!!ch.err);
+  }else{
+   if(ch.videos.length)h+=ch.videos.map(vidCard).join('')+moreBtn(ch.vNext,ch.vBusy);
+   else if(ch.err)h+=note(ch.err,true);else h+=loading();
+  }
+ }
+ Q('#tbMain').innerHTML=h};
+
+/* ---------- ربط مع باقي التطبيق ---------- */
+var _go=tbGo;tbGo=function(p){
+ if(p==='channel'){TB.page='channel';document.querySelectorAll('.tb-nav button').forEach(function(b){b.classList.toggle('on',b.dataset.p==='home')});tbChannel();Q('#tbMain').scrollTop=0;tbHead();return}
+ return _go.apply(this,arguments)};
+var _hd=tbHead;tbHead=function(){
+ if(TB.page==='channel'){var ch=cur()||{};Q('#tbHead').innerHTML='<button class="tb-ic" onclick="tbBack()">➜</button><div class="tb-title">'+esc(ch.view==='playlist'&&ch.pl?'القائمة':'القناة')+'</div><span style="width:40px"></span>';return}
+ return _hd.apply(this,arguments)};
+var _bk=tbBack;tbBack=function(){
+ if(TB.page==='channel'){var ch=cur();if(ch&&ch.view==='playlist'){ch.view='lists';refresh();tbHead();return}
+  tbGo(TB.chFrom&&TB.chFrom!=='channel'?TB.chFrom:'home');return}
+ return _bk.apply(this,arguments)};
+var _hm=tbHome;tbHome=function(){
+ var r=_hm.apply(this,arguments);
+ try{var f=followed();document.querySelectorAll('#tbMain .tb-teachers .tb-t:not(.manage)').forEach(function(b,i){var t=f[i];if(t)b.onclick=function(e){e.preventDefault();tbOpenChannel(t)}})}catch(e){}
+ return r};
+document.addEventListener('click',function(e){
+ var el=e.target&&e.target.closest?e.target.closest('#tubeApp .tb-ch .av, #tubeApp .tb-ch .nm'):null;
+ if(!el||TB.page!=='player')return;var l=lec(TB.cur);if(!l||!(l.chId||l.channel))return;
+ e.preventDefault();e.stopPropagation();tbOpenChannel({id:l.chId,name:l.channel})},true);
+var st=document.createElement('style');st.textContent='#tubeApp .tb-ch .av,#tubeApp .tb-ch .nm{cursor:pointer}';document.head.appendChild(st);
+})();
+
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
