@@ -1578,10 +1578,7 @@ function ensure(v){if(!TS.lectures[v.id])TS.lectures[v.id]=Object.assign({finish
 function tt(m){toast(m)}
 function sheet(html){const s=Q('#tbSheet');s.innerHTML='<div class="in"><div class="gr"></div>'+html+'</div>';s.classList.add('show')}
 function closeSheet(){mjBubblesRemove();if(Q('#tbSheet')?.classList.contains('note-studio')){clearTimeout(NOTE.saveTimer);noteDraftSave()}Q('#tbSheet').classList.remove('show','note-studio')}
-window.addEventListener('popstate',()=>{
- const sh=Q('#tbSheet');
- if(sh?.classList.contains('note-studio'))closeSheet();
-});
+
 Q('#tbSheet').addEventListener('click',e=>{if(e.target.id==='tbSheet')closeSheet()});
 
 /* ---------- open / close ---------- */
@@ -1739,7 +1736,7 @@ function mjStripAutoplay(){
  document.querySelectorAll('.note-video iframe').forEach(f=>{f.src=f.src.replace(/([?&])autoplay=1&?/,'$1').replace(/[?&]$/,'')});
 }
 function tbNote(vid,bookKey,bookName){mjPauseMainVideo();setTimeout(mjStripAutoplay,0);vid=vid||TB.cur||null;if(!bookKey){TB.pendingNoteVid=vid;tbNotesSheet();return;}const l=vid?lec(vid):null;NOTE={items:[],canvas:null,ctx:null,mode:'draw',color:'#26332f',size:4,zoom:1,points:new Map(),pinch:0,undo:[],vid:vid||'__notes__',bookKey:bookKey||null,bookName:bookName||'',time:Math.floor(l&&l.pos||0),baseW:0,saveTimer:null,strokes:[],baseImage:null,baseLayer:null,paperImage:null,pages:1,activeStroke:null,shapeType:'rect',shapeColor:'#2878d0',shapeSize:5,activeShape:null};
- history.pushState({majarratiNote:true},'','#notes');
+ 
  sheet((vid?'<div class="note-video"><iframe title="مشغل المحاضرة" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="'+esc(embedUrl(vid,TB.prov||0))+'"></iframe></div>':'')+(bookName?'<div style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;direction:rtl;font-weight:700"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 '+esc(bookName)+'</span><span id="noteHeaderClock" style="flex:0 0 auto;direction:ltr;background:#e4f2ed;color:#26796e;border:1px solid #b9d9d0;padding:8px 12px;border-radius:12px;font-variant-numeric:tabular-nums;font-weight:900">00:00</span></div>':'')+'<div class="note-viewport" id="noteViewport"><div class="note-stage" id="noteStage"><canvas id="noteCanvas" width="1000" height="1400"></canvas><div id="noteImageLayer" class="note-image-layer"></div><textarea id="noteText" placeholder="" spellcheck="true"></textarea></div></div><div class="note-hint"></div><div id="noteTextBar" style="display:none;align-items:center;justify-content:center;gap:8px;padding:6px 8px;background:#f7faf8;border-top:1px solid #e0e9e4;flex-wrap:wrap"><button id="nFreeText" onclick="noteMode(\'freetext\')" style="border:1px solid #cfe0d9;border-radius:14px;background:#fff;padding:4px 12px;font:700 13px Cairo;color:#30443d;cursor:pointer">🔤 نص حر</button><input type="color" id="nFreeColor" value="#26332f" title="لون النص الحر" aria-label="لون النص الحر" onchange="noteSetFreeColor(this.value)" style="width:28px;height:28px;border:0;padding:0;background:none;cursor:pointer"><span style="font-weight:700;font-size:13px;color:#30443d">⌨️</span><input type="color" id="nTypeColor" value="#26332f" title="لون الكتابة" aria-label="لون الكتابة" onchange="noteSetTextColor(this.value)" style="width:28px;height:28px;border:0;padding:0;background:none;cursor:pointer"></div><div id="noteImagePanel" class="note-shape-panel" style="display:none"><button type="button" onclick="noteAddImage()">＋ إضافة صورة</button><button type="button" onclick="noteAddPaper()">▤ استبدال الورقة</button><button type="button" onclick="noteAddPage()">＋ ورقة ثانية بالأسفل</button></div><div id="noteDrawPanel" class="note-shape-panel" style="display:none;flex-wrap:wrap"><span>لون القلم</span><input id="nColor" type="color" value="#26332f" aria-label="لون القلم" onchange="noteSetPenColor(this.value);noteMode(\'draw\')"><span>حجم الرسم</span><button onclick="noteSize(-1)">－</button><b id="notePenSize">4</b><button onclick="noteSize(1)">＋</button></div><div id="noteShapePanel" class="note-shape-panel" style="display:none;flex-wrap:wrap;justify-content:center"><button type="button" data-shape="triangle" onclick="noteChooseShape(this.dataset.shape)">△ مثلث</button><button type="button" data-shape="rect" onclick="noteChooseShape(this.dataset.shape)">▢ مربع</button><button type="button" data-shape="arrow" onclick="noteChooseShape(this.dataset.shape)">↗ سهم</button><button type="button" data-shape="line" onclick="noteChooseShape(this.dataset.shape)">╱ خط</button><button type="button" data-shape="ellipse" onclick="noteChooseShape(this.dataset.shape)">◯ دائرة</button><input type="color" id="nShapeColor" value="#2878d0" aria-label="لون الأشكال" onchange="noteSetShapeColor(this.value);noteMode(\'shape\')" style="width:28px;height:28px;border:0;padding:0;background:none;cursor:pointer"></div><div class="note-tools"><input id="noteImageFile" type="file" accept="image/*" style="display:none" onchange="noteImageChosen(event)"><input id="notePaperFile" type="file" accept="image/*" style="display:none" onchange="notePaperChosen(event)"><button id="nDraw" onclick="noteDrawTap()">✏️ رسم</button><button id="nType" onclick="noteWriteTap()">⌨️ كتابة</button><button id="nShapes" onclick="noteShapesTap()">▭ أشكال</button><button id="nImages" onclick="noteImgTap()">🖼️ صور</button><button id="nErase" onclick="noteMode(\'erase\')">⌫ ممحاة</button><button onclick="noteUndo()">↶ تراجع</button><button class="nt-danger" onclick="noteClear()" title="مسح الكتابة والرسم والنص الحر من الورقة">🧹 مسح الكل</button></div>');
  Q('#tbSheet').classList.add('note-studio');NOTE.canvas=Q('#noteCanvas');NOTE.ctx=NOTE.canvas.getContext('2d');noteSizeCanvas(1);const penSizeLabel=Q('#notePenSize');if(penSizeLabel)penSizeLabel.textContent=NOTE.size;notePaper();const drafts=TS.noteDrafts||(TS.noteDrafts={});const draftKey=NOTE.bookKey||NOTE.vid||TB.cur;const draft=drafts[draftKey];if(draft){NOTE.pages=Math.max(1,Math.min(20,Number(draft.pages)||1));noteSizeCanvas(NOTE.pages);NOTE.items=draft.items||[];NOTE.strokes=Array.isArray(draft.strokes)?draft.strokes:[];noteRenderItems();if(draft.textColor)NOTE.textColor=draft.textColor;if(draft.freeColor)NOTE.freeColor=draft.freeColor;
 if(draft.penColor)NOTE.color=draft.penColor;if(draft.penSize)NOTE.size=draft.penSize;if(draft.shapeType)NOTE.shapeType=draft.shapeType;if(draft.shapeColor)NOTE.shapeColor=draft.shapeColor;if(draft.shapeSize)NOTE.shapeSize=draft.shapeSize;if(draft.freeFs)NOTE.freeFs=draft.freeFs;
@@ -4743,7 +4740,197 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) runSync();
 });
 </script>
-<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script><style>a[href*="netlify.com"][style*="fixed"],[id*="netlify" i],[class*="netlify" i]{display:none!important}</style><script>(function(){function clean(){var all=document.querySelectorAll('a,div,span,iframe');for(var i=0;i<all.length;i++){var el=all[i];var t=(el.textContent||'').replace(/\s+/g,' ').trim();if(t.length<60&&/powered by\s*netlify/i.test(t)){el.remove();}if(el.tagName==='A'&&/netlify\.com/.test(el.href||'')&&el.closest('body>*:last-child,body>div:last-child')){}}}clean();new MutationObserver(clean).observe(document.body,{childList:true,subtree:true});setInterval(clean,2000);})();</script></body></html>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script><style>a[href*="netlify.com"][style*="fixed"],[id*="netlify" i],[class*="netlify" i]{display:none!important}</style><script>(function(){function clean(){var all=document.querySelectorAll('a,div,span,iframe');for(var i=0;i<all.length;i++){var el=all[i];var t=(el.textContent||'').replace(/\s+/g,' ').trim();if(t.length<60&&/powered by\s*netlify/i.test(t)){el.remove();}if(el.tagName==='A'&&/netlify\.com/.test(el.href||'')&&el.closest('body>*:last-child,body>div:last-child')){}}}clean();new MutationObserver(clean).observe(document.body,{childList:true,subtree:true});setInterval(clean,2000);})();</script>
+<style id="mj-nocopy-css">
+html,body,body *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+input,textarea,[contenteditable="true"],[contenteditable="true"] *{-webkit-user-select:text!important;user-select:text!important}
+img{-webkit-user-drag:none;user-drag:none}
+</style>
+<script id="mj-nav-and-nocopy">
+(function(){
+  'use strict';
+  var HOME='study', EXIT_WINDOW=2000, DOUBLE_TAP=350;
+
+  function lg(){}
+  function snap(){return ''}
+
+  /* ---------- منع النسخ ---------- */
+  function isEditable(t){
+    if(!t||!t.closest)return false;
+    return !!t.closest('input,textarea,[contenteditable="true"]');
+  }
+  ['copy','cut','dragstart'].forEach(function(ev){
+    document.addEventListener(ev,function(e){ if(!isEditable(e.target)) e.preventDefault(); },true);
+  });
+  document.addEventListener('selectstart',function(e){ if(!isEditable(e.target)) e.preventDefault(); },true);
+  document.addEventListener('contextmenu',function(e){ if(!isEditable(e.target)) e.preventDefault(); },true);
+  document.addEventListener('keydown',function(e){
+    if((e.ctrlKey||e.metaKey)&&!isEditable(e.target)){
+      var k=(e.key||'').toLowerCase();
+      if(k==='c'||k==='x'||k==='a'||k==='u'||k==='s') e.preventDefault();
+    }
+  },true);
+
+  /* ---------- سجل التنقل بين الصفحات ---------- */
+  var stack=[], navInternal=false;
+  function activeScreen(){
+    var s=document.querySelector('.screen.active');
+    return s?s.id:HOME;
+  }
+  if(typeof window.go==='function'){
+    var origGo=window.go;
+    window.go=function(id){
+      var cur=activeScreen();
+      if(!navInternal && id!==cur){
+        if(stack[stack.length-1]!==cur) stack.push(cur);
+        if(stack.length>50) stack.shift();
+      }
+      return origGo.apply(this,arguments);
+    };
+  }
+  function goBackScreen(){
+    var cur=activeScreen(), prev=HOME;
+    while(stack.length){
+      var p=stack.pop();
+      if(p!==cur && document.getElementById(p)){ prev=p; break; }
+    }
+    navInternal=true;
+    try{ window.go(prev); }finally{ navInternal=false; }
+  }
+
+  /* ---------- الرجوع خطوة بخطوة ---------- */
+  function click(el){ if(el){ el.click(); return true; } return false; }
+  function q(s){ return document.querySelector(s); }
+
+  function backOneStep(){
+    // مكافأة
+    var rw=document.getElementById('mjRewardOverlay');
+    if(rw){ rw.remove(); return true; }
+    // المتجر والثيمات
+    var sh=q('.mjts-sheet.on');
+    if(sh){
+      if(click(sh.querySelector('[data-act="mclose"],[data-act="sheetclose"],.mjts-x'))) return true;
+    }
+    var pv=q('.mjts-pvbar.on');
+    if(pv){ if(click(pv.querySelector('[data-act="livecancel"]'))) return true; }
+    var ov=q('#mjtsOv.on');
+    if(ov){ if(click(ov.querySelector('[data-act="close"]'))) return true; }
+    // النوافذ المنبثقة
+    var m=document.getElementById('modal');
+    if(m && m.classList.contains('show') && typeof closeModal==='function'){ closeModal(); return true; }
+    // ورقة تيوب / المسودة
+    var tbs=document.getElementById('tbSheet');
+    if(tbs && tbs.classList.contains('show') && typeof closeSheet==='function'){ closeSheet(); return true; }
+    // مجرتي تيوب
+    var tube=document.getElementById('tubeApp');
+    if(tube && tube.classList.contains('open') && typeof tbBack==='function'){
+      var wasTubeHome=(typeof TB!=='undefined' && TB.page==='home');
+      tbBack();
+      // الخروج من رئيسية مجرتي تيوب يرجع دائماً لرئيسية التطبيق الثابتة (الدراسة)
+      if(wasTubeHome || !tube.classList.contains('open')){
+        stack.length=0;
+        if(activeScreen()!==HOME){ navInternal=true; try{ window.go(HOME); }finally{ navInternal=false; } }
+      }
+      return true;
+    }
+    // الصفحات
+    if(activeScreen()!==HOME){ goBackScreen(); return true; }
+    return false; // نحن في الرئيسية
+  }
+
+  /* ---------- الخروج مقفل: لا يوجد خروج بزر الرجوع أبداً ---------- */
+  var lastLockToast=0;
+  function onBack(){
+    if(backOneStep()) return;
+    // في الرئيسية: لا نخرج، فقط تنبيه
+    var now=Date.now();
+    if(now-lastLockToast>1500){
+      lastLockToast=now;
+      if(typeof toast==='function') toast('أنت في الرئيسية');
+    }
+  }
+
+  /* ---------- حارس السجل ---------- */
+  // كروم أندرويد يتجاهل أي إدخال سجل يُضاف بدون لمسة حقيقية (وبعدها يطلع من الصفحة كلها).
+  // لذلك: نضيف إدخالاً «سليماً» مع كل لمسة حقيقية ونحتفظ بمخزون منها.
+  var cnt=0, guardOK=false, mode='', curHash='', goodDepth=0, lastPushAt=0, MAXGOOD=20;
+  function isAct(){
+    try{ return navigator.userActivation ? !!navigator.userActivation.isActive : true; }catch(e){ return true; }
+  }
+  function pushOne(){
+    cnt++;
+    if(mode!=='hash'){
+      try{
+        history.pushState({mj:'app',n:cnt},'');
+        if(history.state&&history.state.mj==='app'){ mode='state'; return true; }
+      }catch(e){}
+    }
+    try{
+      var h='#mj'+cnt;
+      location.hash=h;
+      if(location.hash===h){ mode='hash'; curHash=h; return true; }
+    }catch(e){}
+    return false;
+  }
+  // نملأ المخزون بإدخالات سليمة دفعة واحدة داخل نفس اللمسة الفعّالة
+  function fill(target){
+    if(!isAct()) return 0;
+    var n=0;
+    while(goodDepth<target && n<30){
+      if(!pushOne()) break;
+      goodDepth++; n++; guardOK=true;
+    }
+    if(n) lastPushAt=Date.now();
+    return n;
+  }
+  function autoInstall(){
+    try{ history.replaceState({mj:'base'},''); }catch(e){}
+    goodDepth=0;
+    if(pushOne()){ guardOK=true; goodDepth++; }   // قد يتجاهله المتصفح، لا نعتمد عليه
+    if(pushOne()){ goodDepth++; }
+    lg('INSTALL ok='+guardOK+' mode='+mode+' act='+isAct()+' '+snap());
+  }
+  // مع كل لمسة حقيقية نزيد المخزون (مع تقليل التكرار لأن اللمسة الواحدة تطلق عدة أحداث)
+  function onGesture(){
+    var now=Date.now();
+    if(now-lastPushAt<500) return;
+    if(goodDepth>=MAXGOOD-4) return;
+    fill(MAXGOOD);
+  }
+  // الـhash أثناء التحميل يستبدل الإدخال بدل ما يضيف، فننتظر اكتمال التحميل
+  if(document.readyState==='complete') setTimeout(autoInstall,0);
+  else window.addEventListener('load',function(){ setTimeout(autoInstall,50); });
+  ['touchend','pointerup','click','keydown'].forEach(function(ev){
+    window.addEventListener(ev,onGesture,true);
+  });
+  window.addEventListener('popstate',function(){
+    if(!guardOK) return;
+    if(mode==='hash' && location.hash===curHash) return; // دخولنا نحن للإدخال، مو رجوع
+    if(goodDepth>0) goodDepth--;
+    lg('POPSTATE before good='+goodDepth+' act='+isAct()+' '+snap());
+    // نعوّض فوراً دائماً: ضغطة الرجوع نفسها فعل مستخدم حقيقي، فلا ننتظر isAct()
+    if(goodDepth<MAXGOOD){
+      var n=0;
+      while(goodDepth<MAXGOOD && n<30){
+        if(!pushOne()) break;
+        goodDepth++; n++; guardOK=true;
+      }
+      if(n) lastPushAt=Date.now();
+    }
+    onBack();
+    lg('POPSTATE after  good='+goodDepth+' '+snap());
+  });
+
+  // زر الرجوع الخاص بتيليجرام إن وُجد
+  try{
+    var tg=window.Telegram&&window.Telegram.WebApp;
+    if(tg&&tg.BackButton){ tg.BackButton.show(); tg.BackButton.onClick(onBack); }
+  }catch(e){}
+
+  window.mjBack=onBack;
+})();
+</script>
+</body></html>
 
 <style id="trade-transparent-buildings-and-street-carousel">
 /* Storefront cut-outs: no white image tiles or white image backgrounds */
