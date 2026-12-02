@@ -1786,18 +1786,71 @@ function noteShapesTap(){
  else noteMode('shape');
 }
 function noteShapeSize(d){NOTE.shapeSize=Math.max(1,Math.min(20,(NOTE.shapeSize||5)+d));tt('سماكة حدود الشكل: '+NOTE.shapeSize)}
+function noteTextMetrics(it){const ctx=NOTE.ctx,fs=it.fs||22,lh=fs*1.6,lines=String(it.text||'').split('\n');let maxW=0;if(ctx){ctx.save();ctx.font=fs+'px Cairo, sans-serif';lines.forEach(l=>{maxW=Math.max(maxW,ctx.measureText(l).width)});ctx.restore()}return {lines,fs,lh,bw:maxW+8,bh:lines.length*lh+4}}
+function noteBakeText(ctx,it){const m=noteTextMetrics(it);ctx.save();ctx.font=m.fs+'px Cairo, sans-serif';ctx.textBaseline='top';ctx.fillStyle=it.color||'#26332f';ctx.translate(it.x+m.bw/2,it.y+m.bh/2);ctx.rotate((it.rot||0)*Math.PI/180);if(it.flip)ctx.scale(-1,1);m.lines.forEach((l,i)=>ctx.fillText(l,-m.bw/2+4,-m.bh/2+2+i*m.lh));ctx.restore()}
+function noteTextHit(ux,uy){const its=NOTE.items||[];for(let i=its.length-1;i>=0;i--){const it=its[i];if(it.kind!=='text')continue;const m=noteTextMetrics(it);if(ux>=it.x-4&&ux<=it.x+m.bw+4&&uy>=it.y-4&&uy<=it.y+m.bh+4)return it}return null}
+function noteStartEdit(it){
+ NOTE.editing=it;
+ let bar=document.getElementById('ntEditBar');
+ if(!bar){
+  bar=document.createElement('div');bar.id='ntEditBar';
+  bar.style.cssText='display:flex;gap:8px;padding:8px;background:#f7faf8;border-top:1px solid #e0e9e4;align-items:center;direction:rtl';
+  bar.innerHTML='<input id="ntEditInput" dir="auto" style="flex:1 1 auto;min-width:0;width:100%;border:2px solid #3d9482;border-radius:14px;padding:13px 14px;font:700 18px Cairo;color:#26332f;background:#fff"><button id="ntEditDone" style="border:0;border-radius:12px;background:#26796e;color:#fff;font:700 14px Cairo;padding:8px 14px">تم</button>';
+  const tb=document.getElementById('noteTextBar');
+  (tb&&tb.parentNode?tb.parentNode:document.body).insertBefore(bar,tb||null);
+  document.getElementById('ntEditInput').addEventListener('input',e=>{if(NOTE.editing){NOTE.editing.text=e.target.value;noteRedrawAll();noteScheduleSave()}});
+  document.getElementById('ntEditDone').addEventListener('click',()=>noteEndEdit());
+  
+ }
+ bar.style.display='flex';
+ 
+ const inp=document.getElementById('ntEditInput');inp.value=it.text||'';inp.focus();noteRedrawAll();
+}
+function noteTextToPNG(it){
+ const m=noteTextMetrics(it),K=2;
+ const c=document.createElement('canvas');c.width=Math.ceil(m.bw*K);c.height=Math.ceil(m.bh*K);
+ const x=c.getContext('2d');x.scale(K,K);x.font=m.fs+'px Cairo, sans-serif';x.textBaseline='top';x.fillStyle=it.color||'#26332f';
+ x.translate(m.bw/2,m.bh/2);if(it.flip)x.scale(-1,1);
+ m.lines.forEach((l,i)=>x.fillText(l,-m.bw/2+4,-m.bh/2+2+i*m.lh));
+ return {src:c.toDataURL('image/png'),w:m.bw,h:m.bh};
+}
+function noteEndEdit(){
+ const it=NOTE.editing;NOTE.editing=null;
+ const bar=document.getElementById('ntEditBar');if(bar)bar.style.display='none';
+ if(it&&(it.text||'').trim()){
+  const pic=noteTextToPNG(it);
+  NOTE.items=(NOTE.items||[]).map(x=>x===it?{src:pic.src,x:it.x,y:it.y,w:pic.w,h:pic.h,locked:false,placed:true,fromText:true,rot:it.rot||0}:x);
+ }else if(it){NOTE.items=(NOTE.items||[]).filter(x=>x!==it)}
+ noteRenderItems();noteRedrawAll();noteScheduleSave();
+}
+function noteTextPointer(){const vp=Q('#noteViewport');if(!vp||vp._textPtr)return;vp._textPtr=true;
+ vp.addEventListener('pointerdown',ev=>{
+  if(ev.button!==undefined&&ev.button!==0)return;
+  const st=Q('#noteStage');if(!st)return;const r=st.getBoundingClientRect();if(!r.width)return;
+  const ux=(ev.clientX-r.left)/r.width*1000,uy=(ev.clientY-r.top)/r.width*1000;
+  const hit=noteTextHit(ux,uy);if(!hit)return;
+  ev.stopPropagation();
+  const sx=ev.clientX,sy=ev.clientY,ox=hit.x,oy=hit.y,pid=ev.pointerId;let moved=false;
+  const mv=e2=>{if(e2.pointerId!==pid)return;if(NOTE._pinchLock)return;if(!moved&&Math.hypot(e2.clientX-sx,e2.clientY-sy)<8)return;moved=true;hit.x=Math.max(0,Math.min(900,ox+(e2.clientX-sx)/r.width*1000));hit.y=Math.max(0,oy+(e2.clientY-sy)/r.width*1000);noteRedrawAll()};
+  const up=e2=>{if(e2.pointerId!==pid)return;window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
+   if(moved){noteScheduleSave();return}
+   if(NOTE._pinchLock)return;
+   noteStartEdit(hit)};
+  window.addEventListener('pointermove',mv,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
+ },true)}
 function noteRedrawAll(){
  const ctx=NOTE.ctx;if(!ctx)return;
  notePaper();
  if(NOTE.baseLayer)noteBaseDraw(ctx,NOTE.baseLayer);
  else if(NOTE.baseImage)noteBaseDraw(ctx,NOTE.baseImage);
  (NOTE.strokes||[]).forEach(st=>{if(st.type){noteDrawShape(st);return}if(!st.points||!st.points.length)return;if(st.points.length===1){ctx.save();ctx.fillStyle=st.color||'#26332f';ctx.beginPath();ctx.arc(st.points[0].x,st.points[0].y,(st.size||4)/2,0,Math.PI*2);ctx.fill();ctx.restore();return}ctx.save();ctx.beginPath();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=st.size||4;ctx.strokeStyle=st.color||'#26332f';ctx.moveTo(st.points[0].x,st.points[0].y);for(let j=1;j<st.points.length;j++)ctx.lineTo(st.points[j].x,st.points[j].y);ctx.stroke();ctx.restore()});if(NOTE.activeShape)noteDrawShape(NOTE.activeShape);
+(NOTE.items||[]).forEach(it=>{if(it.kind==='text')noteBakeText(ctx,it)});
 }
 function notePointSegmentDistance(p,a,b){
  const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)return Math.hypot(p.x-a.x,p.y-a.y);
  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len));return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));
 }
-function noteEraseTextAt(e){const hit=(document.elementsFromPoint(e.clientX,e.clientY)||[]).find(x=>x.classList&&x.classList.contains('note-textbox'));if(!hit)return false;const idx=+hit.dataset.noteImageIndex;if(!NOTE.items||!NOTE.items[idx]||NOTE.items[idx].kind!=='text')return false;NOTE.items.splice(idx,1);noteRenderItems();noteScheduleSave();return true}
+function noteEraseTextAt(e){const hits=(document.elementsFromPoint(e.clientX,e.clientY)||[]).filter(x=>x.classList&&(x.classList.contains('note-textbox')||x.classList.contains('note-image-item')));for(const hit of hits){const idx=+hit.dataset.noteImageIndex;const it=NOTE.items&&NOTE.items[idx];if(it&&(it.kind==='text'||it.fromText)){NOTE.items.splice(idx,1);noteRenderItems();noteScheduleSave();return true}}return false}
 function noteEraseTypedAt(e){
  const ta=Q('#noteText');if(!ta||!ta.value)return false;
  const r=ta.getBoundingClientRect();
@@ -1833,7 +1886,7 @@ function noteEraseWholeStroke(p){
  if(hit>=0){NOTE.strokes.splice(hit,1);noteRedrawAll();noteScheduleSave();return true}
  // Older saved handwriting may be flattened into a raster image. Erase that
  // layer pixel-by-pixel so the paper underneath remains visible and editable.
- if(NOTE.baseLayer && !NOTE.paperImage){
+ if(NOTE.baseLayer){
   const lx=NOTE.baseLayer.getContext('2d');
   lx.save();lx.globalCompositeOperation='destination-out';
   lx.beginPath();lx.arc(p.x,p.y,radius,0,Math.PI*2);lx.fill();lx.restore();
@@ -1958,11 +2011,12 @@ function noteSetZoom(z,clientX,clientY){const vp=Q('#noteViewport'),st=Q('#noteS
 function noteScheduleSave(){if(!NOTE||!NOTE.canvas)return;clearTimeout(NOTE.saveTimer);NOTE.saveTimer=setTimeout(noteDraftSave,700)}
 const __noteURLCache=new WeakMap();
 function noteCachedURL(obj,make){let v=__noteURLCache.get(obj);if(v===undefined){v=make();__noteURLCache.set(obj,v)}return v}
-function noteDraftSave(){if(!NOTE||!NOTE.canvas||!NOTE.ctx)return false;if(!NOTE.canvas.isConnected||!Q('#noteText')||Q('#noteCanvas')!==NOTE.canvas)return false;try{TS.noteDrafts=TS.noteDrafts||{};const key=NOTE.bookKey||NOTE.vid||'__notes__';const _old=TS.noteDrafts[key]||{};const saved={text:Q('#noteText')?.value||'',textColor:NOTE.textColor||'',freeColor:NOTE.freeColor||'',baseImage:NOTE.baseLayer?noteCachedURL(NOTE.baseLayer,()=>NOTE.baseLayer.toDataURL('image/jpeg',0.72)):(NOTE.baseImage?NOTE.baseImage.src:(NOTE._pendBase?(_old.baseImage||_old.image||''):'')),paperImage:(!NOTE.paperImage&&NOTE._pendPaper)?(_old.paperImage||''):NOTE.paperImage?noteCachedURL(NOTE.paperImage,()=>{const c=document.createElement('canvas');c.width=1000;c.height=1400;c.getContext('2d').drawImage(NOTE.paperImage,0,0,1000,1400);return c.toDataURL('image/jpeg',0.72)}):'',strokes:JSON.parse(JSON.stringify(NOTE.strokes||[])),items:JSON.parse(JSON.stringify(NOTE.items||[])),pages:NOTE.pages||1,time:NOTE.time||0,penColor:NOTE.color,penSize:NOTE.size,shapeType:NOTE.shapeType,shapeColor:NOTE.shapeColor,shapeSize:NOTE.shapeSize,freeFs:NOTE.freeFs,updatedAt:Date.now()};TS.noteDrafts[key]=saved;const book=(TS.noteBooks||[]).find(b=>b.key===key);if(book)book.updatedAt=saved.updatedAt;const ok=noteVaultSave();if(!ok)throw new Error('note vault quota');tsave();return true}catch(e){console.error('note autosave failed',e);tt('تعذر حفظ المسودة: مساحة الجهاز ممتلئة. قلّل الصور أو احذف ملفات قديمة');return false}}
+function noteDraftSave(){if(!NOTE||!NOTE.canvas||!NOTE.ctx)return false;if(!NOTE.canvas.isConnected||!Q('#noteText')||Q('#noteCanvas')!==NOTE.canvas)return false;try{TS.noteDrafts=TS.noteDrafts||{};const key=NOTE.bookKey||NOTE.vid||'__notes__';const _old=TS.noteDrafts[key]||{};const saved={text:Q('#noteText')?.value||'',textColor:NOTE.textColor||'',freeColor:NOTE.freeColor||'',baseImage:NOTE.baseLayer?NOTE.baseLayer.toDataURL('image/jpeg',0.72):(NOTE.baseImage?NOTE.baseImage.src:(NOTE._pendBase?(_old.baseImage||_old.image||''):'')),paperImage:(!NOTE.paperImage&&NOTE._pendPaper)?(_old.paperImage||''):NOTE.paperImage?noteCachedURL(NOTE.paperImage,()=>{const c=document.createElement('canvas');c.width=1000;c.height=1400;c.getContext('2d').drawImage(NOTE.paperImage,0,0,1000,1400);return c.toDataURL('image/jpeg',0.72)}):'',strokes:JSON.parse(JSON.stringify(NOTE.strokes||[])),items:JSON.parse(JSON.stringify(NOTE.items||[])),pages:NOTE.pages||1,time:NOTE.time||0,penColor:NOTE.color,penSize:NOTE.size,shapeType:NOTE.shapeType,shapeColor:NOTE.shapeColor,shapeSize:NOTE.shapeSize,freeFs:NOTE.freeFs,updatedAt:Date.now()};TS.noteDrafts[key]=saved;const book=(TS.noteBooks||[]).find(b=>b.key===key);if(book)book.updatedAt=saved.updatedAt;const ok=noteVaultSave();if(!ok)throw new Error('note vault quota');tsave();return true}catch(e){console.error('note autosave failed',e);tt('تعذر حفظ المسودة: مساحة الجهاز ممتلئة. قلّل الصور أو احذف ملفات قديمة');return false}}
 function noteXY(e){const r=NOTE.canvas.getBoundingClientRect(),S=NOTE.canvas.width/1000;return{x:(e.clientX-r.left)/r.width*1000,y:(e.clientY-r.top)/r.height*NOTE.canvas.height/S}}
 function noteAddImage(){Q('#noteImageFile')?.click()}
 async function noteImageChosen(e){const f=e.target.files&&e.target.files[0];if(!f)return;if(!f.type.startsWith('image/')){tt('اختر ملف صورة');e.target.value='';return}try{const data=await noteCompressImage(f,1500,.76),im=new Image();im.onload=()=>{const w=Math.min(360,im.width),h=Math.min(420,im.height);NOTE.items=NOTE.items||[];NOTE.items.push({src:data,x:320,y:450,w,h,locked:false,placed:false});NOTE.pendingPlacement=NOTE.items.length-1;noteRenderItems();noteDraftSave();tt('اضغط على مكان الورقة لوضع الصورة')};im.onerror=()=>tt('تعذر فتح الصورة');im.src=data}catch(err){tt('تعذرت قراءة الصورة')}finally{e.target.value=''}}
 function noteSetTextColor(v){NOTE.textColor=v;noteApplyTextColor();noteScheduleSave()}
+function noteFreeMove(dx,dy){const it=NOTE.lastTextItem;if(!it||!(NOTE.items||[]).includes(it)){tt('اضغط على النص الحر أولاً ثم حركه');return}it.x=Math.max(0,Math.min(900,it.x+dx));it.y=Math.max(0,Math.min(1400*(NOTE.pages||1)-60,it.y+dy));noteRenderItems();noteScheduleSave()}
 function noteFreeSize(d){const it=NOTE.lastTextItem;if(!it||!(NOTE.items||[]).includes(it)){tt('اضغط على النص الحر أولاً لتغيير حجمه');return}it.fs=Math.max(6,Math.min(160,(it.fs||22)+d));NOTE.freeFs=it.fs;noteRenderItems();noteScheduleSave()}
 function noteTextTransform(it){return 'rotate('+(it.rot||0)+'deg)'+(it.flip?' scaleX(-1)':'')}
 function noteCounterTransform(it){const r=it.rot||0;return it.flip?'rotate('+r+'deg) scaleX(-1)':'rotate('+(-r)+'deg)'}
@@ -1982,11 +2036,11 @@ function noteFreeTap(e){
  const st=Q('#noteStage');if(!st)return;
  const r=st.getBoundingClientRect();
  const x=(e.clientX-r.left)/r.width*1000,y=(e.clientY-r.top)/r.width*1000;
- if(x<0||y<0||x>1000||y>1400*(NOTE.pages||1))return;
+ if(x<0||y<0||x>1000||y>1400*(NOTE.pages||1))return;if(noteTextHit(x,y))return;
  NOTE.items=NOTE.items||[];
- NOTE.items.push({kind:'text',text:'',x:Math.max(0,Math.min(880,x-10)),y:Math.max(0,Math.min(1400*(NOTE.pages||1)-60,y-20)),w:420,h:80,fs:NOTE.freeFs||22,color:NOTE.freeColor||'#26332f',locked:false,placed:true});
+ NOTE.items.push({kind:'text',text:'',x:Math.max(0,Math.min(880,x)),y:Math.max(0,Math.min(1400*(NOTE.pages||1)-60,y)),w:420,h:80,fs:NOTE.freeFs||56,color:NOTE.freeColor||'#26332f',locked:false,placed:true});
  const idx=NOTE.items.length-1;
- noteRenderItems();noteScheduleSave();
+ noteRenderItems();noteScheduleSave();noteStartEdit(NOTE.items[idx]);
  Q('#noteImageLayer')?.querySelector('[data-note-image-index="'+idx+'"] .nt-body')?.focus();
 }
 function noteTextDrag(e,it,el){
@@ -1994,34 +2048,29 @@ function noteTextDrag(e,it,el){
  const move=ev=>{const r=stage.getBoundingClientRect();
   it.x=Math.max(0,Math.min(900,ox+(ev.clientX-sx)/r.width*1000));
   it.y=Math.max(0,Math.min(1400*(NOTE.pages||1)-60,oy+(ev.clientY-sy)/r.width*1000));
-  el.style.left=(it.x/1000*100)+'%';el.style.top='calc('+it.y+' * var(--pw,0.34px))'};
+  el.style.left=(it.x*noteUnitPx())+'px';el.style.top=(it.y*noteUnitPx())+'px'};
  const end=()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);noteScheduleSave()};
  window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);
 }
 function noteSwatch(b){noteSetTextColor(b.dataset.c)}
+function noteUnitPx(){const st=Q('#noteStage');return ((st&&st.clientWidth)||NOTE.baseW||340)/1000}
 function noteRenderTextBox(it,i,layer){
  layer.style.containerType='inline-size';
  const lp=it.x/1000*100;
  const el=document.createElement('div');
  el.className='note-image-item note-textbox'+(it.locked?' locked':'');el.dataset.noteImageIndex=i;
  // The box hugs its text: it grows with the text and wraps only at the paper's right edge
- el.style.cssText='position:absolute;left:'+lp+'%;top:calc('+it.y+' * var(--pw,0.34px));width:max-content;max-width:calc(100% - '+lp+'%);min-width:60px;pointer-events:auto;touch-action:manipulation;transform-origin:50% 50%;transform:'+noteTextTransform(it)+';';
+ const u=noteUnitPx();el.style.cssText='position:absolute;left:'+(it.x*u)+'px;top:'+(it.y*u)+'px;width:max-content;max-width:calc(100% - '+lp+'%);min-width:60px;pointer-events:auto;touch-action:none;'+(it.locked?'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;':'')+'transform-origin:50% 50%;transform:'+noteTextTransform(it)+';';
  const body=document.createElement('div');body.className='nt-body';
  body.setAttribute('dir','auto');body.contentEditable=it.locked?'false':'true';
  body.textContent=it.text||'';
- body.style.cssText='font-family:Cairo,sans-serif;font-size:calc('+(it.fs||22)+' * var(--pw,0.34px));line-height:1.6;color:'+(it.color||'#26332f')+';min-height:1.6em;padding:calc(2 * var(--pw,0.34px)) calc(4 * var(--pw,0.34px));outline:none;text-align:start;white-space:pre-wrap;overflow-wrap:break-word;border-radius:4px;background:transparent;border:'+(it.locked?'0':'1px dashed #7fb3a6')+';';
+ body.style.cssText='font-family:Cairo,sans-serif;font-size:'+((it.fs||22)*u)+'px;line-height:1.6;color:'+(it.color||'#26332f')+';min-height:1.6em;padding:'+(2*u)+'px '+(4*u)+'px;outline:none;text-align:start;white-space:pre-wrap;overflow-wrap:break-word;border-radius:4px;background:transparent;border:'+(it.locked?'0':'1px dashed #7fb3a6')+';';
  el.appendChild(body);
  if(!it.locked){
   body.addEventListener('input',()=>{it.text=body.innerText;noteScheduleSave()});
   body.addEventListener('focus',()=>{selectFreeText(it)});
    // Leaving a non-empty text fixes it on the paper (double-tap still unlocks it).
-   body.addEventListener('blur',()=>{setTimeout(()=>{
-    if(it.locked||el.contains(document.activeElement))return;
-    it.text=body.innerText;if(!it.text.trim())return;
-    it.locked=true;body.contentEditable='false';body.style.border='0';el.classList.add('locked');
-    Array.from(el.children).forEach(n=>{if(n!==body)n.remove()});
-    noteScheduleSave();
-   },250)});
+   body.addEventListener('blur',()=>{it.text=body.innerText;noteScheduleSave();setTimeout(()=>{if(NOTE.editing===it&&!el.contains(document.activeElement)){NOTE.editing=null;if(!it.text.trim())NOTE.items=NOTE.items.filter(x=>x!==it);noteRenderItems();noteScheduleSave()}},150)});
   // Cancel/delete button (only while unlocked)
   const del=document.createElement('span');del.textContent='×';del.title='إلغاء / حذف';
   del.style.cssText='position:absolute;top:-14px;right:-14px;transform-origin:50% 50%;transform:'+noteCounterTransform(it)+';display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c62828;color:#fff;font-size:16px;font-weight:700;line-height:1;box-shadow:0 1px 4px #0003;cursor:pointer;user-select:none;z-index:5';
@@ -2072,13 +2121,18 @@ function noteRenderTextBox(it,i,layer){
 const cleanup=()=>{clearTimeout(lpT);window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true)};
   // A quick move is a normal scroll or pinch of the paper: the text stays where it is.
   const mv=e2=>{
-   if(e2.pointerId!==pid||el._mv||it.locked)return;
-   if(Math.hypot(e2.clientX-sx,e2.clientY-sy)>10)cleanup();
+   if(e2.pointerId!==pid||el._mv)return;
+   if(Math.hypot(e2.clientX-sx,e2.clientY-sy)>8){
+    el._mv=true;cleanup();
+    if(body.contains(document.activeElement))body.blur();
+    window.getSelection&&window.getSelection().removeAllRanges();
+    noteTextDrag({clientX:sx,clientY:sy},it,el);
+   }
   };
   const up=()=>cleanup();
   // Only a press that stays still for ~350 ms picks the text up for dragging.
   lpT=setTimeout(()=>{
-   if(el._mv||it.locked)return;
+   if(el._mv)return;
    el._mv=true;cleanup();
    if(body.contains(document.activeElement))body.blur();
    window.getSelection&&window.getSelection().removeAllRanges();
@@ -2091,9 +2145,10 @@ const cleanup=()=>{clearTimeout(lpT);window.removeEventListener('pointermove',mv
   if(ev.target.closest&&ev.target.closest('.nt-del'))return;
   if(el._mv){el._lt=0;return}
   const now=Date.now();
-  if(el._lt&&now-el._lt<400){el._lt=0;it.text=body.innerText;it.locked=!it.locked;noteRenderItems();noteScheduleSave();}
+  if(el._lt&&now-el._lt<400){el._lt=0;it.text=body.innerText;noteScheduleSave();}
   else el._lt=now;
  });
+ el.addEventListener('contextmenu',e=>e.preventDefault());
  layer.appendChild(el);
 }
 function noteRenderItems(){
@@ -2115,13 +2170,14 @@ function noteRenderItems(){
    document.addEventListener('pointercancel',releasePointer,true);
    layer._pointerGuardInstalled=true;
   }
-  layer.innerHTML='';(NOTE.items||[]).forEach((it,i)=>{if(it.kind==='text'){noteRenderTextBox(it,i,layer);return;}
+  layer.innerHTML='';if(NOTE.ctx)noteRedrawAll();(NOTE.items||[]).forEach((it,i)=>{if(it.kind==='text')return;
    const el=document.createElement('div');el.className='note-image-item'+(it.locked?' locked':'')+(it.placed?' placed':'');el.dataset.noteImageIndex=i;
    el.style.cssText+=';position:absolute;left:'+(it.x/1000*100)+'%;top:'+(it.y/1400*100)+'%;width:'+(it.w/1000*100)+'%;height:'+(it.h/1400*100)+'%;pointer-events:auto;touch-action:none;';
-   const img=document.createElement('img');img.src=it.src;el.appendChild(img);
+   const img=document.createElement('img');img.src=it.src;el.appendChild(img);if(it.fromText)el.style.transform='rotate('+(it.rot||0)+'deg)';
    if(it.placed){
     el.title=it.locked?'اضغط على الصورة لتحريرها':'اسحب الصورة لتحريكها';
     el.addEventListener('pointerdown',ev=>{
+      if(NOTE.mode==='erase'){if(it.fromText){ev.preventDefault();ev.stopPropagation();NOTE.items=(NOTE.items||[]).filter(x=>x!==it);noteRenderItems();noteRedrawAll();noteScheduleSave()}return}
       if(ev.target.closest('.note-img-delete')||ev.target.closest('.resize'))return;
       if(ev.button!==undefined&&ev.button!==0)return;
       // Only a primary, single-finger pointer may participate in tap/drag.
@@ -2146,8 +2202,14 @@ function noteRenderItems(){
     if(!it.locked){
      const del=document.createElement('button');del.className='note-img-delete';del.textContent='×';del.title='حذف الصورة';del.style.cssText='position:absolute;top:2px;right:2px;z-index:5;border:0;border-radius:50%;width:28px;height:28px;background:#c62828;color:white;font-size:20px;touch-action:manipulation;';del.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation()});del.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();NOTE.items.splice(i,1);noteRenderItems();noteScheduleSave()});el.appendChild(del);
      // Double-tap the editable image to lock it again.
-     el.addEventListener('pointerup',ev=>{if(ev.target.closest('.note-img-delete')||ev.target.closest('.resize'))return;const now=Date.now();if(el._lastTap&&now-el._lastTap<420){el._lastTap=0;it.locked=true;noteRenderItems();noteScheduleSave();tt('تم تثبيت الصورة');}else{el._lastTap=now;}},true);
+     el.addEventListener('pointerup',ev=>{if(ev.target.closest('.note-img-delete')||ev.target.closest('.resize')||ev.target.closest('.nt-rotate'))return;const now=Date.now();if(el._lastTap&&now-el._lastTap<420){el._lastTap=0;it.locked=true;noteRenderItems();noteScheduleSave();tt('تم تثبيت الصورة');}else{el._lastTap=now;}},true);
      const h=document.createElement('div');h.className='resize';h.title='تكبير/تصغير';h.style.cssText='position:absolute;bottom:0;left:0;width:26px;height:26px;background:#287a67;border:2px solid white;border-radius:50%;z-index:4;touch-action:none';h.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();noteItemDrag(ev,i,'resize',el)});el.appendChild(h);
+     if(it.fromText){const rt=document.createElement('span');rt.className='nt-rotate';rt.title='تدوير الصورة';rt.style.cssText='position:absolute;left:calc(50% - 13px);top:-38px;transform-origin:50% 50%;transform:rotate('+(-(it.rot||0))+'deg);width:26px;height:26px;border-radius:50%;background:#7b5fe0;color:#fff;border:2px solid #fff;display:grid;place-items:center;font-size:15px;line-height:1;cursor:grab;touch-action:none;z-index:5;user-select:none';rt.textContent='\u27F3';
+      rt.addEventListener('pointerdown',ev=>{if(NOTE.mode==='erase')return;ev.stopPropagation();ev.preventDefault();const br=el.getBoundingClientRect(),cx=br.left+br.width/2,cy=br.top+br.height/2,pid=ev.pointerId;
+       const mv=e2=>{if(e2.pointerId!==pid)return;let a=((Math.atan2(e2.clientY-cy,e2.clientX-cx)*180/Math.PI+90)%360+360)%360;const near=[0,90,180,270,360].find(t=>Math.abs((((a-t)%360+540)%360)-180)<4);if(near!==undefined)a=near%360;it.rot=Math.round(a);el.style.transform='rotate('+it.rot+'deg)';rt.style.transform='rotate('+(-it.rot)+'deg)'};
+       const up=()=>{window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);noteScheduleSave()};
+       window.addEventListener('pointermove',mv,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true)});
+      rt.addEventListener('pointerup',ev=>ev.stopPropagation());el.appendChild(rt)}
     }
    }
    layer.appendChild(el);
@@ -2156,7 +2218,7 @@ function noteRenderItems(){
 
 function noteItemDrag(e,i,mode,elOverride){
  const it=NOTE.items[i],stage=Q('#noteStage'),sx=e.clientX,sy=e.clientY,ox=it.x,oy=it.y,ow=it.w,oh=it.h,el=elOverride;let moved=false;
- const move=ev=>{const r=stage.getBoundingClientRect();const dx=(ev.clientX-sx)/r.width*1000,dy=(ev.clientY-sy)/r.height*1400;if(mode==='move'){it.x=Math.max(0,Math.min(1000-it.w,ox+dx));it.y=Math.max(0,Math.min(1400-it.h,oy+dy))}else{it.w=Math.max(40,Math.min(1000-it.x,ow+dx));it.h=Math.max(40,Math.min(1400-it.y,oh+dy))}moved=true;if(el){el.style.left=(it.x/1000*100)+'%';el.style.top=(it.y/1400*100)+'%';el.style.width=(it.w/1000*100)+'%';el.style.height=(it.h/1400*100)+'%'}};
+ const move=ev=>{if(ev.pointerId!==e.pointerId)return;if(NOTE._pinchLock){it.x=ox;it.y=oy;it.w=ow;it.h=oh;moved=false;if(el){el.style.left=(it.x/1000*100)+'%';el.style.top=(it.y/1400*100)+'%';el.style.width=(it.w/1000*100)+'%';el.style.height=(it.h/1400*100)+'%'}end();return}const r=stage.getBoundingClientRect();const dx=(ev.clientX-sx)/r.width*1000,dy=(ev.clientY-sy)/r.height*1400;if(mode==='move'){it.x=Math.max(0,Math.min(1000-it.w,ox+dx));it.y=Math.max(0,Math.min(1400-it.h,oy+dy))}else{it.w=Math.max(40,Math.min(1000-it.x,ow+dx));it.h=Math.max(40,Math.min(1400-it.y,oh+dy))}moved=true;if(el){el.style.left=(it.x/1000*100)+'%';el.style.top=(it.y/1400*100)+'%';el.style.width=(it.w/1000*100)+'%';el.style.height=(it.h/1400*100)+'%'}};
  const end=()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);if(moved)noteScheduleSave()};window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);
 }
 
@@ -2263,7 +2325,7 @@ function mjBubblesCreate(){
  M.addEventListener('pointercancel',()=>{sx=null});
 }
 function mjBubblesRemove(){const w=document.getElementById('nbubWrap');if(w)w.remove()}
-function noteBind(){mjAddPanelX();const __vp=Q('#noteViewport');if(__vp&&!__vp._fitBound&&window.ResizeObserver){__vp._fitBound=true;new ResizeObserver(()=>mjFitPaper()).observe(__vp)}
+function noteBind(){noteTextPointer();mjAddPanelX();const __vp=Q('#noteViewport');if(__vp&&!__vp._fitBound&&window.ResizeObserver){__vp._fitBound=true;new ResizeObserver(()=>mjFitPaper()).observe(__vp)}
  const c=NOTE.canvas,vp=Q('#noteViewport'),stage=Q('#noteStage');if(vp&&!vp._freeTextBound){vp._freeTextBound=true;vp.addEventListener('click',noteFreeTap)}
  if(!c._placeImageBound){c._placeImageBound=true;c.addEventListener('pointerdown',ev=>{if(NOTE.pendingPlacement==null)return;const idx=NOTE.pendingPlacement,it=NOTE.items[idx],r=stage.getBoundingClientRect();if(!it)return;const x=(ev.clientX-r.left)/r.width*1000,y=(ev.clientY-r.top)/r.height*1400;it.x=Math.max(0,Math.min(1000-it.w,x-it.w/2));it.y=Math.max(0,Math.min(1400-it.h,y-it.h/2));it.placed=true;it.locked=true;NOTE.pendingPlacement=null;noteRenderItems();noteScheduleSave();tt('تم وضع الصورة، للتحريك اضغط على الصورة لتحريرها ثم اسحب')},{passive:true})}
  const active=new Map();let drawLast=null,gesture=null,strokeStarted=false,eraseChanged=false;
@@ -2275,6 +2337,7 @@ function noteBind(){mjAddPanelX();const __vp=Q('#noteViewport');if(__vp&&!__vp._
   vp.scrollLeft=Math.max(0,p.ax*p.z-p.mx);vp.scrollTop=Math.max(0,p.ay*p.z-p.my);
  }
  function beginGesture(){
+   NOTE._pinchLock=true;
   const pts=[...active.values()];if(pts.length!==2)return;
   drawLast=null;NOTE.activeStroke=null;NOTE.activeShape=null;strokeStarted=false;drawnUpTo=0;noteRedrawAll();
   const m=mid(pts[0],pts[1]),r=vp.getBoundingClientRect(),mx=m.x-r.left-vp.clientLeft,my=m.y-r.top-vp.clientTop;
@@ -2322,7 +2385,7 @@ function noteBind(){mjAddPanelX();const __vp=Q('#noteViewport');if(__vp&&!__vp._
   drawLast=p;
  };
  const finish=e=>{
-  active.delete(e.pointerId);if(active.size<2)gesture=null;
+  active.delete(e.pointerId);if(active.size<2)gesture=null;if(active.size===0)NOTE._pinchLock=false;
   if(active.size===0){
    if(NOTE.activeStroke&&NOTE.activeStroke.points.length>=1&&NOTE.strokes.indexOf(NOTE.activeStroke)===-1){NOTE.strokes.push(NOTE.activeStroke);noteScheduleSave()}
    if(NOTE.activeShape&&Math.hypot(NOTE.activeShape.x2-NOTE.activeShape.x1,NOTE.activeShape.y2-NOTE.activeShape.y1)>3&&NOTE.strokes.indexOf(NOTE.activeShape)===-1){NOTE.strokes.push(NOTE.activeShape);noteScheduleSave()}
@@ -2331,6 +2394,22 @@ function noteBind(){mjAddPanelX();const __vp=Q('#noteViewport');if(__vp&&!__vp._
   }
  };
  vp.onpointerup=finish;vp.onpointercancel=finish;vp.onlostpointercapture=finish;
+ // Pinch zoom must work even if a finger lands on an image or on typed text:
+ // register every touch here (capture phase) before an item's own handler can swallow it.
+ if(vp._pinchCap)vp.removeEventListener('pointerdown',vp._pinchCap,true);
+ if(vp._pinchRel){document.removeEventListener('pointerup',vp._pinchRel);document.removeEventListener('pointercancel',vp._pinchRel)}
+ vp._pinchCap=ev=>{
+  if(ev.pointerType==='mouse'||active.has(ev.pointerId))return;
+  active.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(active.size===2)beginGesture();
+  else if(active.size>2){drawLast=null;NOTE.activeStroke=null;NOTE.activeShape=null;strokeStarted=false;noteRedrawAll()}
+ };
+ vp._pinchRel=ev=>{
+  if(!vp.isConnected){document.removeEventListener('pointerup',vp._pinchRel);document.removeEventListener('pointercancel',vp._pinchRel);return}
+  if(active.delete(ev.pointerId)){if(active.size<2)gesture=null;if(active.size===0)NOTE._pinchLock=false}
+ };
+ vp.addEventListener('pointerdown',vp._pinchCap,true);
+ document.addEventListener('pointerup',vp._pinchRel);document.addEventListener('pointercancel',vp._pinchRel);
 }
 let __undoAt=0;function noteUndo(){const __n=Date.now();if(__n-__undoAt<300)return;__undoAt=__n;if(NOTE.strokes&&NOTE.strokes.length){NOTE.strokes.pop();noteRedrawAll();noteScheduleSave();return}if(!NOTE.undo.length)return;const im=new Image();im.onload=()=>{NOTE.ctx.clearRect(0,0,1000,1400*(NOTE.pages||1));noteBaseDraw(NOTE.ctx,im);NOTE.baseImage=im};im.src=NOTE.undo.pop();noteScheduleSave()}
 function noteClear(){if(!confirm('تمسح الكتابة والرسم والنص الحر من الورقة؟ الصور ما راح تنمسح. ما يمكن التراجع.'))return;NOTE.strokes=[];NOTE.baseImage=null;NOTE.baseLayer=null;NOTE.items=(NOTE.items||[]).filter(it=>it.kind!=='text');const ta=Q('#noteText');if(ta)ta.value='';notePaper();noteRenderItems();noteScheduleSave();tt('تم مسح الكتابة والرسم')}
@@ -2387,7 +2466,7 @@ function tbSettings(){const fin=allLectures().filter(v=>v.finished).length;
  '<div class="tb-sh">المحاضرات والمدرسون</div><div class="tb-set">'+
  '<div class="r"><span class="ic">↻</span><span class="tx">أكمل آخر محاضرة تلقائياً</span>'+swb(TS.set.autoNext,'tgl(\'autoNext\')')+'</div>'+
  '<button class="r" onclick="tbManageTeachers()"><span class="ic">🎓</span><span class="tx">مدرسي</span><span class="v">'+followed().length+'</span><span class="ch">‹</span></button>'+
- '<button class="r" onclick="tbTeacherReq()"><span class="ic">👤＋</span><span class="tx">استيراد قناة مدرس<small>كل القوائم وكل الفيديوهات تلقائياً</small></span><span class="ch">‹</span></button></div>'+
+ '<button class="r" onclick="tbTeacherReq()"><span class="ic">👤＋</span><span class="tx">اطلب إضافة مدرس</span><span class="ch">‹</span></button></div>'+
  '<div class="tb-sh">يوتيوب</div><div class="tb-set"><div class="r" style="display:block"><span class="tx">مفتاح YouTube Data API v3</span><input class="f" id="tbKey" type="password" dir="ltr" style="width:100%;border:1px solid #c6d6cf;border-radius:14px;padding:12px;margin-top:8px;font:inherit" value="'+esc(TS.key)+'" placeholder="لتفعيل البحث واستيراد القوائم"><button class="tb-big" onclick="TS.key=Q(\'#tbKey\').value.trim();tsave();tt(\'تم حفظ المفتاح على جهازك\')">حفظ المفتاح</button></div>'+
  '<button class="r" onclick="TB.prov=(TB.prov+1)%4;tt(\'المشغّل المفضل: \'+PROV_NAMES[TB.prov])"><span class="ic">▶</span><span class="tx">تبديل مشغّل الفيديو<small>إذا ظهر خطأ 153 جرّب مشغّلاً بديلاً</small></span><span class="v">'+PROV_NAMES[TB.prov%4]+'</span></button></div>'}
 function tbCycle(k,arr,names){TS.set[k]=arr[(arr.indexOf(TS.set[k])+1)%arr.length];tsave();const s=Q('#tbSide');if(s)s.className='tb-sidetm '+(TS.set.sideTimer?'show ':'')+TS.set.sideShape;tbSettings();tt('الشكل: '+names[TS.set[k]]);document.body.dataset.tbstyle=TS.set.topStyle;applyTopStyle()}
@@ -2555,70 +2634,8 @@ openTube=function(){
  <button class="btn soft" style="margin-top:10px" onclick="closeModal();_openTube()">✕ إلغاء</button>
  </div>`);
 };
-function tbTeacherReq(){sheet('<h3>استيراد قناة مدرس</h3><p class="muted">الصق رابط القناة أو @اسمها أو معرّفها (UC...) وتُجلب كل قوائم التشغيل وكل الفيديوهات تلقائياً وتظهر بنفس التصميم.</p><input class="f" id="trq" dir="ltr" placeholder="https://youtube.com/@name  أو  UCxxxxxxxxxxxxxxxxxxxxxx"><button class="tb-big" id="tbImpBtn" onclick="tbImportChannel()">استيراد كل القوائم والفيديوهات</button><div id="tbImpMsg" class="muted" style="margin-top:10px;min-height:1.6em"></div><button class="tb-big ghost" onclick="tbSendTeacher()">إضافة الاسم فقط (بدون استيراد)</button><p class="muted">يحتاج مفتاح YouTube Data API v3 المحفوظ في الإعدادات.</p>')}
+function tbTeacherReq(){sheet('<h3>إضافة مدرس</h3><input class="f" id="trq" placeholder="اكتب اسم المدرس"><button class="tb-big" onclick="tbSendTeacher()">إضافة</button><p class="muted">يُضاف إلى «مدرسي»، وتظهر محاضراته من البحث مباشرة.</p>')}
 function tbSendTeacher(){const v=(Q('#trq').value||'').trim();if(!v)return;TS.teachers.push({id:'t:'+v,name:v,following:true});tsave();TB.mineLoaded=false;closeSheet();tt('تمت إضافة المدرس ✓');tbGo('home')}
-
-/* ---------- import a whole YouTube channel: every playlist + every video ---------- */
-async function ytApi(path,params){
- const q=new URLSearchParams(Object.assign({},params,{key:TS.key})).toString();
- const r=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+q),d=await r.json();
- if(!r.ok)throw Error((d.error&&d.error.message)||('HTTP '+r.status));
- return d}
-async function ytAll(path,params,cap){
- let out=[],tok='';
- do{const d=await ytApi(path,Object.assign({maxResults:50},params,tok?{pageToken:tok}:{}));out=out.concat(d.items||[]);tok=d.nextPageToken||''}while(tok&&out.length<cap);
- return out}
-async function ytChannelInfo(input){
- input=String(input||'').trim().replace(/\s+/g,'');let q=null,m;
- if((m=input.match(/UC[\w-]{22}/)))q={id:m[0]};
- else if((m=input.match(/@([^\/?#&]+)/)))q={forHandle:'@'+decodeURIComponent(m[1])};
- else if((m=input.match(/\/user\/([^\/?#&]+)/)))q={forUsername:decodeURIComponent(m[1])};
- else{const name=(input.match(/\/c\/([^\/?#&]+)/)||[])[1]||input;
-  const s=await ytApi('search',{part:'snippet',type:'channel',maxResults:1,q:decodeURIComponent(name)});
-  const it=(s.items||[])[0];if(!it)throw Error('لم يتم العثور على القناة');
-  q={id:(it.snippet&&it.snippet.channelId)||(it.id&&it.id.channelId)}}
- const d=await ytApi('channels',Object.assign({part:'snippet,contentDetails'},q));
- const c=(d.items||[])[0];if(!c)throw Error('لم يتم العثور على القناة');
- return{id:c.id,title:c.snippet.title,uploads:c.contentDetails.relatedPlaylists.uploads}}
-async function tbImportChannel(){
- const inp=Q('#trq'),msg=Q('#tbImpMsg'),btn=Q('#tbImpBtn');
- const say=t=>{const m=Q('#tbImpMsg');if(m)m.textContent=t};
- if(!TS.key){say('أضف مفتاح YouTube Data API v3 من الإعدادات أولاً.');return}
- const v=(inp&&inp.value||'').trim();if(!v){say('الصق رابط القناة أولاً.');return}
- if(btn)btn.disabled=true;
- try{
-  say('جارٍ التعرّف على القناة...');
-  const ch=await ytChannelInfo(v);
-  say('جارٍ جلب قوائم التشغيل...');
-  const pls=await ytAll('playlists',{part:'snippet,contentDetails',channelId:ch.id},500);
-  const jobs=[{id:'yt_'+ch.uploads,name:ch.title+' — كل الفيديوهات',pid:ch.uploads}].concat(pls.map(p=>({id:'yt_'+p.id,name:p.snippet.title,pid:p.id})));
-  const all=new Set();let listCount=0;
-  for(let i=0;i<jobs.length;i++){
-   const j=jobs[i];say('جارٍ جلب «'+j.name+'» ('+(i+1)+' من '+jobs.length+')...');
-   let items=[];try{items=await ytAll('playlistItems',{part:'snippet',playlistId:j.pid},1000)}catch(e){continue}
-   const ids=[];
-   items.forEach((x,k)=>{const s=x.snippet||{},vid=s.resourceId&&s.resourceId.videoId;
-    if(!vid||s.title==='Private video'||s.title==='Deleted video')return;
-    const rec={id:vid,title:s.title,channel:s.videoOwnerChannelTitle||s.channelTitle||ch.title,chId:s.videoOwnerChannelId||ch.id};
-    if(!TS.lectures[vid])TS.lectures[vid]=Object.assign({finished:false,pos:0,dur:0,addedAt:Date.now()-k,subject:null},rec);
-    else Object.assign(TS.lectures[vid],{title:rec.title||TS.lectures[vid].title,channel:rec.channel||TS.lectures[vid].channel,chId:rec.chId||TS.lectures[vid].chId});
-    if(!ids.includes(vid))ids.push(vid);all.add(vid)});
-   if(!ids.length)continue;
-   let L=TS.lists.find(l=>l.id===j.id);if(!L){L={id:j.id,name:j.name,ids:[]};TS.lists.push(L)}
-   L.name=j.name;L.ids=ids;listCount++}
-  const need=[...all].filter(id=>!(TS.lectures[id]&&TS.lectures[id].dur));
-  for(let i=0;i<need.length;i+=50){say('جارٍ جلب مدد الفيديوهات ('+Math.min(i+50,need.length)+' من '+need.length+')...');
-   try{const d=await ytApi('videos',{part:'contentDetails',id:need.slice(i,i+50).join(',')});(d.items||[]).forEach(x=>{if(TS.lectures[x.id])TS.lectures[x.id].dur=isoDur(x.contentDetails.duration)})}catch(e){}}
-  let t=TS.teachers.find(x=>x.id===ch.id);if(!t){t={id:ch.id,name:ch.title,following:true};TS.teachers.push(t)}else{t.name=ch.title;t.following=true}
-  tsave();TB.results=[];TB.query='';TB.mineLoaded=false;TB.listsOnly=true;closeSheet();tbGo('home');
-  tt('تم استيراد '+listCount+' قائمة و '+all.size+' فيديو ✓')
- }catch(e){say('تعذّر الاستيراد: '+(e&&e.message||e));if(btn)btn.disabled=false}}
-/* «مدرسي»: show the imported videos of followed channels (plus a name search for manually-added teachers) */
-async function loadMine(){TB.mineLoaded=true;const fl=followed();if(!fl.length){TB.mine=[];return}
- const local=allLectures().filter(v=>fl.some(t=>t.id===v.chId));
- const names=fl.filter(t=>!/^UC[\w-]{22}$/.test(t.id)).map(t=>t.name).slice(0,4);let remote=[];
- if(names.length){TB.feedSt='loading';tbHome();const rs=await Promise.allSettled(names.map(n=>apiList('search',n)));remote=setMeta(rs.filter(r=>r.status==='fulfilled').flatMap(r=>r.value))}
- TB.mine=local.concat(remote.filter(r=>!local.some(l=>l.id===r.id)));TB.feedSt=TB.mine.length?'':'err';tbHome()}
 
 /* ---------- player: video يعمل داخل التطبيق ---------- */
 function currentList(){if(TB.page==='list')return(TS.lists.find(x=>x.id===TB.listId)||{ids:[]}).ids.slice();if(TB.page==='subject')return allLectures().filter(v=>v.subject===TB.subjectId).map(v=>v.id);return TB.visible.length?TB.visible.slice():allLectures().map(v=>v.id)}
