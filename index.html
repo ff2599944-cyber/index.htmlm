@@ -4426,7 +4426,7 @@ function friendly(e){
   if (c === 'auth/unauthorized-domain') return 'أضف النطاق بإعدادات المصادقة';
   if (c === 'auth/popup-blocked') return 'اسمح بالنوافذ المنبثقة';
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return 'تم إلغاء تسجيل الدخول';
-  return 'تعذّر تسجيل الدخول';
+  return 'تعذّر تسجيل الدخول: ' + (c || (e && e.message) || 'خطأ');
 }
 
 async function pushCloud(force){
@@ -4460,12 +4460,28 @@ async function syncOnLogin(){
   await pushCloud(true);
 }
 
+let syncFailed = false;
+async function runSync(){
+  btn.textContent = '⏳ جاري المزامنة...';
+  try {
+    await syncOnLogin();
+    syncFailed = false;
+    refreshBtn();
+  } catch (e) {
+    console.error(e);
+    syncFailed = true;
+    btn.textContent = '⚠️ ' + ((e && e.code) || (e && e.message) || 'خطأ') + ' (اضغط للإعادة)';
+  }
+}
+
 btn.onclick = async () => {
   if (busy) return;
   busy = true;
   try {
     if (!user) {
       await signInWithPopup(auth, provider);
+    } else if (syncFailed) {
+      await runSync();
     } else if (confirm('تبي تسجل خروج؟ بياناتك تبقى محفوظة على الجهاز.')) {
       await signOut(auth);
     }
@@ -4481,16 +4497,7 @@ btn.onclick = async () => {
 onAuthStateChanged(auth, async (u) => {
   user = u;
   refreshBtn();
-  if (!u) return;
-  btn.textContent = '⏳ جاري المزامنة...';
-  try {
-    await syncOnLogin();
-    refreshBtn();
-  } catch (e) {
-    console.error(e);
-    btn.textContent = '⚠️ تعذّرت المزامنة';
-    setTimeout(refreshBtn, 6000);
-  }
+  if (u) await runSync();
 });
 </script>
 </body></html>
