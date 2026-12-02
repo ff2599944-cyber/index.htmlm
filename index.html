@@ -4457,11 +4457,14 @@ async function syncOnLogin(){
       return;
     }
   }
-  await pushCloud(true);
+  await pushCloud(false);
 }
 
 let syncFailed = false;
+let syncing = false;
 async function runSync(){
+  if (syncing) return;
+  syncing = true;
   btn.textContent = '⏳ جاري المزامنة...';
   try {
     await syncOnLogin();
@@ -4471,6 +4474,8 @@ async function runSync(){
     console.error(e);
     syncFailed = true;
     btn.textContent = '⚠️ ' + ((e && e.code) || (e && e.message) || 'خطأ') + ' (اضغط للإعادة)';
+  } finally {
+    syncing = false;
   }
 }
 
@@ -4498,6 +4503,9 @@ onAuthStateChanged(auth, async (u) => {
   user = u;
   refreshBtn();
   if (u) await runSync();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && user && !busy) runSync();
 });
 </script>
 </body></html>
