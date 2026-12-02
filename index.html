@@ -524,7 +524,7 @@ html[data-mjts] .nb.pin{box-shadow:inset 0 0 0 1px var(--ta)!important}
 <section id="events" class="screen"><div class="heading">الفعاليات</div><div class="sub">تحديات ومكافآت تجعل الدراسة أمتع</div><div class="grid" id="eventgrid"></div></section>
 <section id="tasks" class="screen"><div class="heading">مهام اليوم</div><div class="sub">خطوات صغيرة، إنجاز واضح</div><div class="card" style="background:#e7f3ef"><div class="row"><div><h2 style="margin:0">مهام اليوم</h2><span class="muted">أنجز مهامك واربح النجوم</span></div><span class="pill gold">⭐ 10</span></div></div><div class="taskbox"><div class="row"><b>مهامك المعتمدة</b><b id="taskcount">0/3</b></div><div id="tasklist"></div><h3 id="taskreward" style="color:#258357;text-align:center">أكمل المهام الثلاث لتحصل على 10 نجوم</h3></div><p class="notice">تتجدد يومياً بعد 11:30 ليلاً بتوقيت العراق</p></section>
 <section id="leaderboard" class="screen"><div class="heading">لوحة المتصدرين</div><div class="sub">نافس أصدقاءك واصعد إلى القمة</div><div class="tabrow"><button class="sel" onclick="leaderTab(this,'توب اليوم')">توب اليوم</button><button onclick="leaderTab(this,'الموسم')">الموسم</button><button onclick="leaderTab(this,'النجوم')">النجوم</button></div><div class="card" id="leaderlist"></div></section>
-<section id="trade" class="screen"><div class="heading">التجارة</div><div class="sub">شارعك التجاري · <span id="shopCountSub1">0 من 10 متاجر</span></div><div class="shophero"><div class="row"><span class="pill">⭐ <b id="tradeStars">27</b></span><div style="text-align:right"><span class="sun">☀️</span><h2 style="margin:0">شارعي التجاري</h2><small id="shopCountSub2">0 من 10 متاجر</small></div></div><div class="street" id="street"></div><div class="road">━　━　━　━　━</div></div><div class="card earncard" style="background:#318c7e;color:white"><h2>ادرس لتربح</h2><p id="tradeRewardText">⭐ من 2 إلى 5 لكل متجر عن كل ساعة دراسة</p><div class="row" style="margin-top:14px"><b>حد ربحك اليومي</b><b id="dailyprofit">26 / 300</b></div><div class="progress"><i id="profitbar" style="width:9%"></i></div><p class="muted" style="color:#e3f3ee">مكافآت متاجرك من ساعات الدراسة، بحد يومي 300 نجمة وتتصفّر 11:30 ليلاً بتوقيت العراق</p><button class="btn white" onclick="openTimer()">ابدأ الدراسة ▶</button></div><h2 class="section-title">متاجري</h2><div class="grid" id="myshops"></div><h2 class="section-title">سوق المباني</h2><div class="sub">اضغط المبنى لتفاصيله وشرائه</div><div class="grid3" id="buildings"></div><h2 class="section-title">أكبر التجار 🏆</h2><div class="card" id="traders"></div></section>
+<section id="trade" class="screen"><div class="heading">التجارة</div><div class="sub">شارعك التجاري · <span id="shopCountSub1">0 من 10 متاجر</span></div><div class="shophero"><div class="row"><span class="pill">⭐ <b id="tradeStars">27</b></span><div style="text-align:right"><span class="sun">☀️</span><h2 style="margin:0">شارعي التجاري</h2><small id="shopCountSub2">0 من 10 متاجر</small></div></div><div class="street" id="street"></div><div class="road">━　━　━　━　━</div></div><div class="card earncard" style="background:#318c7e;color:white"><h2>ادرس لتربح</h2><p id="tradeRewardText">⭐ من 2 إلى 5 لكل متجر عن كل ساعة دراسة</p><div class="row" style="margin-top:14px"><b>حد ربحك اليومي</b><b id="dailyprofit">26 / 300</b></div><div class="progress"><i id="profitbar" style="width:9%"></i></div><p class="muted" style="color:#e3f3ee">مكافآت متاجرك من ساعات الدراسة، بحد يومي 300 نجمة وتتصفّر 11:30 ليلاً بتوقيت العراق</p><button class="btn" id="tradeCollect" onclick="collectTrade()" style="margin-bottom:8px">لا توجد مكافآت للجمع حالياً</button><button class="btn white" onclick="openTimer()">ابدأ الدراسة ▶</button></div><h2 class="section-title">متاجري</h2><div class="grid" id="myshops"></div><h2 class="section-title">سوق المباني</h2><div class="sub">اضغط المبنى لتفاصيله وشرائه</div><div class="grid3" id="buildings"></div><h2 class="section-title">أكبر التجار 🏆</h2><div class="card" id="traders"></div></section>
 <section id="farm" class="screen"><div class="heading">مزرعة الدراسة</div><div class="farmhead"><div class="muted" style="color:#fff">مزرعة</div><h1 style="margin:4px">Sōnd</h1><div class="grid3"><div class="stat">النجوم<b>⭐ <span id="farmStars">0</span></b></div><div class="stat">قيمة المزرعة<b>⭐ <span id="farmValue">0</span></b></div><div class="stat">المحاصيل<b>0/9</b></div></div></div><div class="farmplots" id="plots"></div>
 <div class="card" style="background:#eaf5ed">
 <h3 style="margin:0 0 8px;color:#26796e">🌱 نظام نمو المحاصيل</h3>
@@ -1231,7 +1231,7 @@ function renderMyShops(){
  const host=document.getElementById('myshops');
  host.innerHTML=owned.map(name=>{
   const b=buildings.find(x=>x[1]===name),emoji=b?.[0]||'🏬',reward=rewardForBuilding(name);
-  return `<div class="storecard">${buildingPhoto(name)}<b>${name}</b><small>⭐ ${reward} مكافأة عن كل ساعة دراسة</small><div class="progress"><i style="width:${Math.round(tradeStudyMinutes/60*100)}%"></i></div><small>${tradeStudyMinutes} من 60 دقيقة للدفعة القادمة</small></div>`;
+  return `<div class="storecard">${buildingPhoto(name)}<b>${name}</b><small>⭐ ${reward} مكافأة عن كل ساعة دراسة</small><div class="progress"><i style="width:${Math.min(100,Math.round(tradeStudyMinutes/60*100))}%"></i></div><small>${Math.floor(tradeStudyMinutes)} من 60 دقيقة للدفعة القادمة</small></div>`;
  }).join('');
  const rewardText=document.getElementById('tradeRewardText');
  if(rewardText)rewardText.textContent='⭐ '+totalHourlyTradeReward()+' مكافأة لكل ساعة دراسة من متاجرك';
@@ -1302,9 +1302,20 @@ function updateProfit(){
  const el=document.getElementById('dailyprofit');if(el)el.textContent=profit+' / 300';
  const bar=document.getElementById('profitbar');if(bar)bar.style.width=(profit/3)+'%';
 }
+var tradePending=0;
+function updatePending(){
+ const b=document.getElementById('tradeCollect');
+ if(b){b.textContent=tradePending>0?('جمع المكافآت ⭐ '+tradePending):'لا توجد مكافآت للجمع حالياً';b.disabled=tradePending<=0;b.style.opacity=tradePending>0?'1':'.55'}
+}
+function collectTrade(){
+ if(tradePending<=0){toast('لا توجد مكافآت لجمعها بعد');return}
+ const n=tradePending;tradePending=0;addStars(n);updatePending();
+ try{window.mjSaveNow&&window.mjSaveNow()}catch(e){}
+ toast('تم جمع '+n+' نجمة من متاجرك');
+}
 function applyTradeStudyMinutes(minutes){
  rolloverProfit();
- tradeStudyMinutes+=minutes;
+ tradeStudyMinutes+=minutes||0;
  let earned=0,hours=0;
  while(tradeStudyMinutes>=60){
   tradeStudyMinutes-=60;hours++;
@@ -1312,12 +1323,14 @@ function applyTradeStudyMinutes(minutes){
   const payout=Math.min(available,totalHourlyTradeReward());
   profit+=payout;earned+=payout;
  }
- updateProfit();renderMyShops();
  if(hours>0){
-  if(earned>0)addStars(earned);
-  toast('🏪 أكملت '+hours+' ساعة دراسة وربحت '+earned+' نجمة من متاجرك');
+  tradePending+=earned;
+  updateProfit();renderMyShops();
+  toast('🏪 أكملت '+hours+' ساعة دراسة، اجمع '+earned+' نجمة من قسم التجارة');
  }
+ updatePending();
 }
+setInterval(function(){try{applyTradeStudyMinutes(0)}catch(e){}},3000);
 rolloverProfit();updateProfit();
 renderMyShops();renderBuildings();
 function updateProfit(){document.getElementById('dailyprofit').textContent=profit+' / 300';document.getElementById('profitbar').style.width=(profit/3)+'%'}
@@ -2684,10 +2697,10 @@ window.mjReportPurchase=function(item,price,cat){if(!price)return;try{var log=[]
 window.mjBotIncomeTotal=function(){try{var log=JSON.parse(localStorage.getItem(BOT_INCOME_KEY)||'[]');return log.reduce(function(s,x){return s+(x.price||0)},0)}catch(e){return 0}};
 window.mjBotIncomeLog=function(){try{return JSON.parse(localStorage.getItem(BOT_INCOME_KEY)||'[]')}catch(e){return []}};
 function g(n){try{return eval(n)}catch(e){return undefined}}
-function snap(){return{studyByDay:studyByDay,studyPenalty:studyPenalty,todayStudyHours:todayStudyHours,seasonStudyHours:seasonStudyHours,tradeStudyMinutes:tradeStudyMinutes,studySeconds:studySeconds,owned:owned,ownedCustom:ownedCustom,stars:stars,profileName:profileName,profileBio:profileBio,totalSessions:totalSessions,successfulSessions:successfulSessions,studyStreak:studyStreak,bestStudyStreak:bestStudyStreak,activeTheme:g('activeTheme')||null,activeProfileSticker:g('activeProfileSticker')||null,plots:plots}}
+function snap(){return{studyByDay:studyByDay,studyPenalty:studyPenalty,todayStudyHours:todayStudyHours,seasonStudyHours:seasonStudyHours,tradeStudyMinutes:tradeStudyMinutes,tradePending:tradePending,studySeconds:studySeconds,owned:owned,ownedCustom:ownedCustom,stars:stars,profileName:profileName,profileBio:profileBio,totalSessions:totalSessions,successfulSessions:successfulSessions,studyStreak:studyStreak,bestStudyStreak:bestStudyStreak,activeTheme:g('activeTheme')||null,activeProfileSticker:g('activeProfileSticker')||null,plots:plots}}
 function apply(s){if(!s)return;try{
  if(typeof s.stars==='number')stars=s.stars;if(typeof s.studySeconds==='number'){studySeconds=s.studySeconds;rewardedHours=Math.floor(studySeconds/3600)}if(Array.isArray(s.owned))owned=s.owned;if(Array.isArray(s.ownedCustom))ownedCustom=s.ownedCustom;
- if(s.studyByDay&&typeof s.studyByDay==='object')studyByDay=s.studyByDay;if(s.studyPenalty&&typeof s.studyPenalty==='object')studyPenalty=s.studyPenalty;if(typeof s.todayStudyHours==='number')todayStudyHours=s.todayStudyHours;if(typeof s.seasonStudyHours==='number')seasonStudyHours=s.seasonStudyHours;if(typeof s.tradeStudyMinutes==='number')tradeStudyMinutes=s.tradeStudyMinutes;
+ if(s.studyByDay&&typeof s.studyByDay==='object')studyByDay=s.studyByDay;if(s.studyPenalty&&typeof s.studyPenalty==='object')studyPenalty=s.studyPenalty;if(typeof s.todayStudyHours==='number')todayStudyHours=s.todayStudyHours;if(typeof s.seasonStudyHours==='number')seasonStudyHours=s.seasonStudyHours;if(typeof s.tradeStudyMinutes==='number')tradeStudyMinutes=s.tradeStudyMinutes;if(typeof s.tradePending==='number')tradePending=s.tradePending;
  if(s.profileName)profileName=s.profileName;
  if(typeof s.profileBio==='string')profileBio=s.profileBio;
  ['totalSessions','successfulSessions','studyStreak','bestStudyStreak'].forEach(function(k){if(typeof s[k]==='number')eval(k+'='+s[k])});
@@ -2695,7 +2708,8 @@ function apply(s){if(!s)return;try{
  if(s.activeProfileSticker)eval('activeProfileSticker='+JSON.stringify(s.activeProfileSticker));
  if(Array.isArray(s.plots)&&s.plots.length===9)plots=s.plots;
 }catch(e){}
- try{sync();updateAchievements();drawPlots()}catch(e){}}
+ try{sync();updateAchievements();drawPlots()}catch(e){}
+ try{if(typeof renderMyShops==='function')renderMyShops();if(typeof renderBuildings==='function')renderBuildings();if(typeof updateProfit==='function')updateProfit();if(typeof updatePending==='function')updatePending()}catch(e){}}
 function names(){['username','settingsname','achName'].forEach(function(i){var e=document.getElementById(i);if(e)e.textContent=profileName});window.mjxSyncName&&mjxSyncName()}
 try{const savedStudy=localStorage.getItem('mj_total_study_seconds_v2');if(savedStudy!==null&&localStorage.getItem('mj_achievements_reset_v1')!=='1')studySeconds=Math.max(studySeconds,Number(savedStudy)||0);rewardedHours=Math.floor(studySeconds/3600);recordStudy();updateAchievements();setInterval(()=>{try{localStorage.setItem('mj_total_study_seconds_v2',String(studySeconds))}catch(e){}},2000)}catch(e){}
 function wrap(n,f){var o=window[n];if(typeof o!=='function')return;window[n]=f(o);try{eval(n+'=window[n]')}catch(e){}}
