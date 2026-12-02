@@ -2637,7 +2637,7 @@ if(typeof settingAction!=='function'||typeof showModal!=='function')return setTi
 var orig=settingAction;
 window.settingAction=settingAction=function(s){
 var u=ls(S,null);
-if(s==='الخصوصية والحساب'){var cu=window.mjCloudUser&&window.mjCloudUser();showModal('<h2>الخصوصية والحساب</h2><div class=\"detail-line\">الحساب <b>'+(cu?'مرتبط بجوجل ✓':'ضيف')+'</b></div><p class=\"muted\">'+(cu?'بياناتك محفوظة على جهازك ومتزامنة مع حسابك في جوجل.':'بياناتك محفوظة على هذا الجهاز فقط. سجّل دخول بجوجل لتتزامن بياناتك بين أجهزتك.')+'</p>'+(cu?'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogout()\">تسجيل الخروج</button>':'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogin()\">تسجيل الدخول بجوجل</button>')+'<button class=\"btn white\" style=\"margin-top:8px\" onclick=\"closeModal()\">إغلاق</button>');return}
+if(s==='الخصوصية والحساب'){var cu=window.mjCloudUser&&window.mjCloudUser();showModal('<h2>الخصوصية والحساب</h2><div class=\"detail-line\">الحساب <b>'+(cu?'مرتبط ✓':'ضيف')+'</b></div><p class=\"muted\">'+(cu?'بياناتك محفوظة على جهازك ومتزامنة مع حسابك.':'بياناتك محفوظة على هذا الجهاز فقط. سجّل دخول بالإيميل لتتزامن بياناتك بين أجهزتك.')+'</p>'+(cu?'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogout()\">تسجيل الخروج</button>':'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogin()\">تسجيل الدخول بالإيميل</button>')+'<button class=\"btn white\" style=\"margin-top:8px\" onclick=\"closeModal()\">إغلاق</button>');return}
 if(s==='المساعدة والدعم'){showModal('<h2>المساعدة والدعم</h2><div class="detail-line">ابدأ جلسة تركيز من تبويب الدراسة لتكسب النجوم.</div><div class="detail-line">النجوم تستعمل بالمتجر والمزرعة والتداول.</div><button class="btn" onclick="closeModal()">حسناً</button>');return}
 if(s==='حول التطبيق'){showModal('<h2>حول مجرتي</h2><p class="muted">تجربة دراسة تفاعلية: جلسات تركيز، مهام، متصدرين، مزرعة، متجر وإنجازات.</p><div class="detail-line">الإصدار <b>1.0</b></div><button class="btn" onclick="closeModal()">حسناً</button>');return}
 return orig.apply(this,arguments)}}
@@ -4350,7 +4350,7 @@ async function shareStudyCertificate(){
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
@@ -4426,16 +4426,51 @@ async function runSync(){
 }
 
 window.mjCloudUser = () => user;
-window.mjCloudLogin = async () => {
+window.mjCloudLogin = () => {
+  window.showModal('<h2>تسجيل الدخول بالإيميل</h2><input class="f" id="cuEmail" type="email" dir="ltr" placeholder="البريد الإلكتروني" style="width:100%;margin:6px 0"><input class="f" id="cuPass" type="password" dir="ltr" placeholder="كلمة المرور (6 أحرف أو أكثر)" style="width:100%;margin:6px 0"><div id="cuErr" class="muted" style="color:#b33;min-height:18px"></div><button class="btn" id="cuIn">دخول</button><button class="btn soft" id="cuUp" style="margin-top:8px">إنشاء حساب جديد</button><button class="btn white" id="cuReset" style="margin-top:8px">نسيت كلمة المرور؟</button><button class="btn white" style="margin-top:8px" onclick="closeModal()">إغلاق</button>');
+  document.getElementById('cuIn').onclick = () => cuAuth(false);
+  document.getElementById('cuUp').onclick = () => cuAuth(true);
+  document.getElementById('cuReset').onclick = cuReset;
+};
+async function cuReset(){
+  const email = document.getElementById('cuEmail').value.trim();
+  const err = document.getElementById('cuErr');
+  if (!email) { err.textContent = 'اكتب بريدك الإلكتروني أولاً'; return; }
   try {
-    await signInWithPopup(auth, provider);
-    try { closeModal(); } catch (e) {}
+    await sendPasswordResetEmail(auth, email);
+    err.style.color = '#2a7';
+    err.textContent = 'تم إرسال رابط تغيير كلمة المرور إلى بريدك';
+  } catch (e) {
+    console.error(e);
+    err.style.color = '#b33';
+    err.textContent = cuFriendly(e);
+  }
+}
+function cuFriendly(e){
+  const c = (e && e.code) || '';
+  if (c === 'auth/email-already-in-use') return 'هذا البريد مسجل، سجّل دخول بدلاً من ذلك';
+  if (c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-login-credentials') return 'البريد أو كلمة المرور غير صحيحة';
+  if (c === 'auth/invalid-email') return 'البريد الإلكتروني غير صالح';
+  if (c === 'auth/weak-password') return 'كلمة المرور ضعيفة، استخدم 6 أحرف أو أكثر';
+  if (c === 'auth/network-request-failed') return 'تحقق من اتصال الإنترنت';
+  if (c === 'auth/operation-not-allowed') return 'فعّل تسجيل الدخول بالبريد وكلمة المرور من Firebase';
+  return 'تعذّر تسجيل الدخول: ' + (c || (e && e.message) || 'خطأ');
+}
+async function cuAuth(create){
+  const email = document.getElementById('cuEmail').value.trim();
+  const pass = document.getElementById('cuPass').value;
+  const err = document.getElementById('cuErr');
+  if (!email || pass.length < 6) { err.textContent = 'أدخل بريداً صحيحاً وكلمة مرور 6 أحرف أو أكثر'; return; }
+  try {
+    if (create) await createUserWithEmailAndPassword(auth, email, pass);
+    else await signInWithEmailAndPassword(auth, email, pass);
+    try { window.closeModal(); } catch (e) {}
     notify('تم تسجيل الدخول، جاري المزامنة');
   } catch (e) {
     console.error(e);
-    notify(friendly(e));
+    err.textContent = cuFriendly(e);
   }
-};
+}
 window.mjCloudLogout = async () => {
   if (!confirm('تبي تسجل خروج؟ بياناتك تبقى محفوظة على الجهاز.')) return;
   try {
