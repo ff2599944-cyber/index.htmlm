@@ -586,7 +586,6 @@ html[data-mjts] .nb.pin{box-shadow:inset 0 0 0 1px var(--ta)!important}
       <span>باقي <b id="achRemainingDays">21</b> يوماً</span>
     </div>
   </div>
-  <button class="btn soft" style="width:100%;margin:14px 0 8px;color:#b33;border:1px solid #e5bcbc" onclick="mjResetAllAchievements()">إعادة تصفير الإنجازات والنجوم والمشتريات</button>
   <div class="ach-footer">إنجازاتك مع تطبيق مجرتي <span>🌌</span></div>
 </div>
 </section>
@@ -712,34 +711,6 @@ function updateAchievements(){
  const bar=document.getElementById('achStreakProgress');if(bar)bar.style.width=Math.min(100,(Math.min(studyStreak,30)/30)*100)+'%';const fire=document.querySelector('.ach-fire');if(fire)fire.style.setProperty('--s',(0.85+Math.min(studyStreak,30)/30*0.45).toFixed(3));
 }
 
-function mjResetAllAchievements(){
- if(!confirm('متأكد؟ سيتم تصفير ساعات الدراسة والإنجازات والنجوم والمشتريات نهائياً على هذا الجهاز.'))return;
- try{
-  sessionState.running=false;clearInterval(sessionState.interval);closeModal();
-  localStorage.removeItem('mj_session_state_v1');
-  localStorage.setItem('mj_achievements_reset_v1','1');
-  stars=0;studySeconds=0;rewardedHours=0;totalSessions=0;successfulSessions=0;todayStudyHours=0;seasonStudyHours=0;studyByDay={};studyPenalty={};__studyLast=null;studyStreak=0;bestStudyStreak=0;tradeStudyMinutes=0;profit=0;
-  owned=[];if(typeof ownedCustom!=='undefined')ownedCustom=[];
-  plots=Array.from({length:9},()=>'locked');taskDone=[false,false,false];taskRewarded=false;
-  ['mj_total_study_seconds_v2','mj_store'].forEach(k=>localStorage.removeItem(k));
-  // Reset the Tube timer counters (session clock, daily goal seconds, subject/teacher hours) so they stop feeding hours back in.
-  try{
-   TS.goals=Object.assign({lectures:3,minutes:60},{day:todayKey(),doneL:0,sec:0,rewarded:false});
-   TS.stats={teacher:{},subject:{}};
-   if(typeof tsave==='function')tsave();
-  }catch(e){}
-  // Zero the static starting numbers shown in the HTML so nothing stale remains on screen.
-  ['todayHours','achTodayHours','achTodayHero','achDailyAverage','achSeasonHours','achStars','achTotalSessions','achSuccessSessions','achBestStreak'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=id==='achDailyAverage'||id==='achSeasonHours'?'0.0':'0'});
-  const seasonEl=document.querySelector('.statrow .stat:first-child b');if(seasonEl)seasonEl.textContent='0.0';
-  const streakEl=document.getElementById('achStreak');if(streakEl)streakEl.textContent='0 يوماً';
-  const streakBar=document.getElementById('achStreakProgress');if(streakBar)streakBar.style.width='0%';
-  // Remove previous versions of the locally saved study totals / store purchases.
-  for(let i=localStorage.length-1;i>=0;i--){let k=localStorage.key(i);if(k&&(/^mj_.*(study|achievement|store|owned|star|plot)/i.test(k)))localStorage.removeItem(k)}
-  sync();updateAchievements();if(typeof drawPlots==='function')drawPlots();if(typeof drawTasks==='function')drawTasks();
-  toast('تم تصفير الإنجازات والنجوم والمشتريات');
-  localStorage.removeItem('mj_local_state_v1');setTimeout(()=>location.reload(),700);
- }catch(e){console.error(e);toast('تعذر تصفير بعض البيانات؛ أعد فتح التطبيق')}
-}
 function showModal(s){document.getElementById('sheet').innerHTML=s;document.getElementById('modal').classList.add('show')}
 function mjClamp(f){const w=f.offsetWidth||190,h=f.offsetHeight||48;let x=parseFloat(f.style.left),y=parseFloat(f.style.top);if(isNaN(x)||isNaN(y))return;f.style.left=Math.min(Math.max(0,x),Math.max(0,innerWidth-w))+'px';f.style.top=Math.min(Math.max(0,y),Math.max(0,innerHeight-h))+'px'}
 function mjMakeDraggable(f){
@@ -842,7 +813,7 @@ const MJ_SESSION_KEY='mj_session_state_v1';
 function saveSessionState(){
  try{
   if(!sessionState.running){localStorage.removeItem(MJ_SESSION_KEY);return}
-  localStorage.setItem(MJ_SESSION_KEY,JSON.stringify({duration:sessionState.duration,mode:sessionState.mode,remaining:sessionState.remaining,phase:sessionState.phase,focusElapsed:sessionState.focusElapsed,targetFocusSeconds:sessionState.targetFocusSeconds,autoBreaks:sessionState.autoBreaks||0,hourRewarded:!!sessionState.hourRewarded,penalized:!!sessionState.penalized,returnToNoteId:sessionState.returnToNoteId||null,awaitingResume:!!sessionState.awaitingResume,savedAt:Date.now()}));
+  localStorage.setItem(MJ_SESSION_KEY,JSON.stringify({duration:sessionState.duration,mode:sessionState.mode,remaining:sessionState.remaining,phase:sessionState.phase,focusElapsed:sessionState.focusElapsed,targetFocusSeconds:sessionState.targetFocusSeconds,autoBreaks:sessionState.autoBreaks||0,hourRewarded:!!sessionState.hourRewarded,hoursPaid:(sessionState.hoursPaid||0),penalized:!!sessionState.penalized,returnToNoteId:sessionState.returnToNoteId||null,awaitingResume:!!sessionState.awaitingResume,savedAt:Date.now()}));
  }catch(e){}
 }
 function clearSavedSessionState(){try{localStorage.removeItem(MJ_SESSION_KEY)}catch(e){}}
@@ -851,12 +822,12 @@ function restoreSessionState(){
   const raw=localStorage.getItem(MJ_SESSION_KEY);if(!raw)return;
   const s=JSON.parse(raw);if(!s)return;
   const awaySeconds=Math.max(0,Math.floor((Date.now()-(s.savedAt||Date.now()))/1000));
-  sessionState=Object.assign(sessionState,{duration:s.duration,mode:s.mode,phase:s.phase,remaining:s.remaining,focusElapsed:s.focusElapsed,targetFocusSeconds:s.targetFocusSeconds,autoBreaks:s.autoBreaks||0,hourRewarded:!!s.hourRewarded,penalized:!!s.penalized,returnToNoteId:s.returnToNoteId||null,awaitingResume:!!s.awaitingResume,running:true,lastTick:Date.now()});
+  sessionState=Object.assign(sessionState,{duration:s.duration,mode:s.mode,phase:s.phase,remaining:s.remaining,focusElapsed:s.focusElapsed,targetFocusSeconds:s.targetFocusSeconds,autoBreaks:s.autoBreaks||0,hourRewarded:!!s.hourRewarded,hoursPaid:(s.hoursPaid!=null?s.hoursPaid:(s.hourRewarded?1:0)),penalized:!!s.penalized,returnToNoteId:s.returnToNoteId||null,awaitingResume:!!s.awaitingResume,running:true,lastTick:Date.now()});
   if(awaySeconds>0){
    if(sessionState.phase==='focus'){
     sessionState.focusElapsed+=awaySeconds;studySeconds+=awaySeconds;tradeStudyMinutes+=awaySeconds/60;
     const fullHours=Math.floor(studySeconds/3600);
-    if(!sessionState.hourRewarded&&sessionState.focusElapsed>=3600){sessionState.hourRewarded=true;rewardedHours=Math.max(rewardedHours,fullHours)}else if(fullHours>rewardedHours){rewardedHours=fullHours}
+    if(fullHours>rewardedHours){rewardedHours=fullHours}payFocusHours();
     growCrops(awaySeconds);
     if(sessionState.mode!=='open')sessionState.remaining=Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed);
    }else{
@@ -917,10 +888,11 @@ function showActiveSession(){
  </div>`);
  mjApplySize();paintSessionClock();
 }
+function payFocusHours(){var due=Math.floor((sessionState.focusElapsed||0)/3600),paid=sessionState.hoursPaid||0;if(due>paid){var n=due-paid;sessionState.hoursPaid=due;sessionState.hourRewarded=true;addStars(3*n);showRewardPopup(3*n)}}
 function beginStudySession(){
  closeModal();
  let isOpen=sessionState.mode==='open';
- sessionState.phase='focus';sessionState.autoBreaks=0;sessionState.hourRewarded=false;sessionState.remaining=isOpen?0:sessionState.duration*60;
+ sessionState.phase='focus';sessionState.autoBreaks=0;sessionState.hourRewarded=false;sessionState.hoursPaid=0;sessionState.remaining=isOpen?0:sessionState.duration*60;
  sessionState.targetFocusSeconds=isOpen?0:sessionState.duration*60;
  sessionState.focusElapsed=0;sessionState.completedFocus=0;sessionState.awaitingResume=false;sessionState.running=true;sessionState.lastTick=Date.now();sessionState.startedAt=sessionState.lastTick;
  showActiveSession();updateFloatingTimer();runSessionClock();mjPipPrepare();saveSessionState();if('Notification' in window&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}
@@ -946,7 +918,7 @@ function runSessionClock(){
  if(sessionState.phase==='focus'){
    const previousFocus=sessionState.focusElapsed;sessionState.focusElapsed+=delta;studySeconds+=delta;tradeStudyMinutes+=delta/60;
    const fullHours=Math.floor(studySeconds/3600);
-   if(!sessionState.hourRewarded&&sessionState.focusElapsed>=3600){sessionState.hourRewarded=true;rewardedHours=Math.max(rewardedHours,fullHours);addStars(3);showRewardPopup(3)}else if(fullHours>rewardedHours){rewardedHours=fullHours}
+   payFocusHours();if(fullHours>rewardedHours){rewardedHours=fullHours}
    growCrops(delta); // crops grow by whole study seconds
    if(sessionState.mode!=='open')sessionState.remaining=Math.max(0,sessionState.targetFocusSeconds-sessionState.focusElapsed);
    if(sessionState.mode!=='open'&&sessionState.remaining<=0){finishStudySession();return}
@@ -1081,7 +1053,7 @@ function mjStopGate(retry){
   onOk:()=>{if(!sessionState.running)return;sessionState.penalized=true;applyEarlyStopPenalty();if(retry)retry()}});
  return false;
 }
-function finishStudySession(){if(sessionState.focusElapsed>=3600&&!sessionState.hourRewarded){sessionState.hourRewarded=true;addStars(3);showRewardPopup(3)}
+function finishStudySession(){payFocusHours();
  if(!sessionState.running)return;
  if(!mjStopGate(()=>finishStudySession()))return;
  sessionState.running=false;clearInterval(sessionState.interval);clearSavedSessionState();mjClearBreakUI();
@@ -1536,7 +1508,7 @@ document.querySelector('.app').insertAdjacentHTML('beforeend',`
 <section id="planet" class="screen"><div class="row"><button class="back" onclick="renderPlanet()">↻</button><div style="text-align:center"><div class="heading" style="margin:0">بناء الكوكب</div><div class="sub" style="margin:0">تعاون طلاب مجرتي</div></div><button class="back" onclick="go('events')">➜</button></div><div class="planet"></div><div class="plan-card"><div class="row"><b>مستوى بناء الكوكب</b><span class="pill" id="plPct">0%</span></div><div class="progress"><i id="plBar" style="width:0%"></i></div></div><div class="plan-card"><h3>تبرع اختياري بساعات إضافية</h3><div class="muted">تبرعت اليوم <b id="plDon">0</b> من 300 نجمة</div><button class="btn soft" style="margin-top:10px" onclick="planetDonate()">★ تبرع بـ 50 نجمة</button></div><div class="plan-card" style="background:#eaf5ed;border-color:#cfe5da"><h3>📚 دراستك هي التي تبني الكوكب</h3><div class="muted" style="line-height:1.9">كل جلسة دراسة ناجحة تضاف للكوكب تلقائياً. التبرع بالنجوم اختياري ومجرد دعم إضافي، ومكافأة الاكتمال (50 ⭐) تضاف لكل مسجل ساهم في البناء (ساعة دراسة واحدة على الأقل أو تبرع) عند اكتمال البناء.</div></div><div class="plan-card"><div class="row"><div><b>إشعارات تقدم البناء</b><div class="muted">يصلك إشعار كلما وصل البناء 50% و75% و95%.</div></div><button class="tb-switch on" id="plNotif" onclick="this.classList.toggle('on')"></button></div></div><div class="plan-card"><h3>🏆 أكثر المتبرعين اليوم</h3><div class="muted">أعلى خمسة طلاب دعموا البناء</div><div id="plTop"></div></div></section>
 <section id="schedule" class="screen"><div class="heading">جدولي</div><div class="sub">صمم جدولك الأسبوعي وشاركه</div><div id="schList"></div><button class="btn" style="margin-top:10px" onclick="shareSchedule()">مشاركة الجدول</button></section>
 <section id="share" class="screen"><div class="heading">شارك البرنامج</div><div class="sub">شارك الفائدة واربح النجوم</div><div class="card" style="text-align:center"><div style="font-size:54px">🔗</div><h2>ادعُ زملاءك إلى مجرتي</h2><p class="muted">كل صديق ينضم ويدرس ساعة تحصل على ⭐ 50.</p><button class="btn" onclick="shareApp()">مشاركة رابط التطبيق</button></div></section>`);nav.insertAdjacentHTML('beforebegin',`
-<div class="tube-app" id="tubeApp"><div class="tb-head" id="tbHead"></div><div class="tb-timer" id="tbTimer" onclick="tbTimerTap()"><span class="tic">⏱</span><b>00:00</b><div class="mid"><div class="lbl">وقت الدراسة</div><div class="bar"><i></i></div></div><button class="eye" data-st="on" onclick="event.stopPropagation();toggleHideTimer()"><span class="mjx-ic"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span></button></div><div class="tb-main" id="tbMain"></div><nav class="tb-nav"><button data-p="settings" onclick="tbGo('settings')"><span>⚙</span>الإعدادات</button><button data-p="files" onclick="tbGo('files')"><span>🗀</span>ملفاتي</button><button data-p="subjects" onclick="tbGo('subjects')"><span>📖</span>المواد</button><button data-p="goals" onclick="tbGo('goals')"><span>⚑</span>أهدافي اليوم</button><button data-p="home" class="on" onclick="tbGo('home')"><span>⌂</span>الرئيسية</button></nav><div class="tb-sheet" id="tbSheet"></div><input type="file" id="tbFileIn" multiple hidden onchange="tbAddFiles(this)"><input type="file" id="tbRestoreIn" accept=".json,application/json" hidden onchange="tbDoRestore(this)"></div>`);
+<div class="tube-app" id="tubeApp"><div class="tb-head" id="tbHead"></div><div class="tb-timer" id="tbTimer" onclick="tbTimerTap()"><span class="tic">⏱</span><b>00:00</b><div class="mid"><div class="lbl">وقت الدراسة</div><div class="bar"><i></i></div></div><button class="eye" data-st="on" onclick="event.stopPropagation();toggleHideTimer()"><span class="mjx-ic"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span></button></div><div class="tb-main" id="tbMain"></div><nav class="tb-nav"><button data-p="settings" onclick="tbGo('settings')"><span>⚙</span>الإعدادات</button><button data-p="files" onclick="tbGo('files')"><span>🗀</span>ملفاتي</button><button data-p="subjects" onclick="tbGo('subjects')"><span>📖</span>المواد</button><button data-p="goals" onclick="tbGo('goals')"><span>⚑</span>أهدافي اليوم</button><button data-p="home" class="on" onclick="tbGo('home')"><span>⌂</span>الرئيسية</button></nav><div class="tb-sheet" id="tbSheet"></div><input type="file" id="tbFileIn" multiple hidden onchange="tbAddFiles(this)"></div>`);
 
 
 /* ================= Majarrati Tube ================= */
@@ -2403,8 +2375,7 @@ function tbSettings(){const fin=allLectures().filter(v=>v.finished).length;
  '<button class="r" onclick="tbManageTeachers()"><span class="ic">🎓</span><span class="tx">مدرسي</span><span class="v">'+followed().length+'</span><span class="ch">‹</span></button>'+
  '<button class="r" onclick="tbTeacherReq()"><span class="ic">👤＋</span><span class="tx">اطلب إضافة مدرس</span><span class="ch">‹</span></button></div>'+
  '<div class="tb-sh">يوتيوب</div><div class="tb-set"><div class="r" style="display:block"><span class="tx">مفتاح YouTube Data API v3</span><input class="f" id="tbKey" type="password" dir="ltr" style="width:100%;border:1px solid #c6d6cf;border-radius:14px;padding:12px;margin-top:8px;font:inherit" value="'+esc(TS.key)+'" placeholder="لتفعيل البحث واستيراد القوائم"><button class="tb-big" onclick="TS.key=Q(\'#tbKey\').value.trim();tsave();tt(\'تم حفظ المفتاح على جهازك\')">حفظ المفتاح</button></div>'+
- '<button class="r" onclick="TB.prov=(TB.prov+1)%4;tt(\'المشغّل المفضل: \'+PROV_NAMES[TB.prov])"><span class="ic">▶</span><span class="tx">تبديل مشغّل الفيديو<small>إذا ظهر خطأ 153 جرّب مشغّلاً بديلاً</small></span><span class="v">'+PROV_NAMES[TB.prov%4]+'</span></button></div>'+
- '<div class="tb-sh">بياناتي</div><div class="tb-set"><button class="r" onclick="tbBackup()"><span class="ic">⤓</span><span class="tx">حفظ نسخة احتياطية<small>ملف تحفظه حيث تشاء</small></span><span class="ch">‹</span></button><button class="r" onclick="tbRestore()"><span class="ic">⤒</span><span class="tx">استرداد نسخة<small>ارجع لبياناتك من ملف سابق</small></span><span class="ch">‹</span></button></div>'}
+ '<button class="r" onclick="TB.prov=(TB.prov+1)%4;tt(\'المشغّل المفضل: \'+PROV_NAMES[TB.prov])"><span class="ic">▶</span><span class="tx">تبديل مشغّل الفيديو<small>إذا ظهر خطأ 153 جرّب مشغّلاً بديلاً</small></span><span class="v">'+PROV_NAMES[TB.prov%4]+'</span></button></div>'}
 function tbCycle(k,arr,names){TS.set[k]=arr[(arr.indexOf(TS.set[k])+1)%arr.length];tsave();const s=Q('#tbSide');if(s)s.className='tb-sidetm '+(TS.set.sideTimer?'show ':'')+TS.set.sideShape;tbSettings();tt('الشكل: '+names[TS.set[k]]);document.body.dataset.tbstyle=TS.set.topStyle;applyTopStyle()}
 function applyTopStyle(){const t=Q('#tbTimer');if(!t)return;const s=TS.set.topStyle;t.style.padding=s==='big'?'16px 18px':'10px 14px';Q('b',t).style.fontSize=s==='big'?'30px':'21px';Q('.bar',t).style.display=s==='pill'?'none':'block'}
 function tbFinishedSheet(){const a=allLectures().filter(v=>v.finished);sheet('<h3>المحاضرات التي أنهيتها ('+a.length+')</h3>'+(a.map(v=>'<div class="opt" onclick="closeSheet();tbPlay(\''+v.id+'\')">✔ <span style="flex:1">'+esc(v.title)+'</span></div>').join('')||'<div class="tb-empty">لم تنهِ أي محاضرة بعد.</div>'))}
@@ -2433,11 +2404,6 @@ function tbMyStudy(){const s=sortedStats(TS.stats.teacher);const nm=k=>(TS.teach
 function tbShareImg(){const c=Q('#tbCv'),x=c.getContext('2d');const g=x.createLinearGradient(0,0,640,640);g.addColorStop(0,'#1d5f54');g.addColorStop(1,'#6a5fd0');x.fillStyle=g;x.fillRect(0,0,640,640);x.fillStyle='#fff';x.textAlign='center';x.font='bold 40px sans-serif';x.fillText('دراستي في مجرتي تيوب',320,90);
  sortedStats(TS.stats.teacher).slice(0,5).forEach(([k,v],i)=>{x.font='30px sans-serif';x.fillText((i+1)+'. '+((TS.teachers.find(t=>t.id===k)||{}).name||k).slice(0,26)+' — '+(v/3600).toFixed(1)+' س',320,190+i*70)});
  c.toBlob(async b=>{try{const f=new File([b],'dirasati.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){}const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='dirasati.png';a.click();tt('تم حفظ الصورة')})}
-function tbBackup(){const data=JSON.stringify({tube:TS,stars:stars,v:1});const b=new Blob([data],{type:'application/json'});const f=new File([b],'majarrati-backup.json',{type:'application/json'});
- if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}
- const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='majarrati-backup.json';document.body.appendChild(a);a.click();a.remove();tt('تم إنشاء النسخة الاحتياطية')}
-function tbRestore(){Q('#tbRestoreIn').click()}
-function tbDoRestore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.tube)throw 0;TS=d.tube;if(d.stars!=null){stars=d.stars;sync()}tsave();tt('تم استرداد النسخة ✓');tbGo('settings')}catch(e){tt('ملف غير صالح')}};r.readAsText(f);inp.value=''}
 applyTopStyle();
 
 /* ================= Extra screens matched to the recording ================= */
@@ -2666,15 +2632,13 @@ if(cur){applyName(cur)}else if(!ls('mj_guest',false)){$('authGate').classList.ad
 }
 window.mjLogout=function(){rm(S);rm('mj_guest');try{closeModal()}catch(e){}$('authUser').value='';$('authPass').value='';$('authPass2').value='';setMode('login');$('authGate').classList.add('on')};
 window.mjDeleteAccount=function(){var u=ls(S,null),acc=ls(A,{});if(u&&acc[u]){delete acc[u];ss(A,acc)}mjLogout()};
-window.mjExport=function(){var d={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('mj_')===0&&k!==A)d[k]=localStorage.getItem(k)}}catch(e){}
-var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='majarrati-backup.json';a.click()};
 function hook(){
 if(typeof settingAction!=='function'||typeof showModal!=='function')return setTimeout(hook,300);
 var orig=settingAction;
 window.settingAction=settingAction=function(s){
 var u=ls(S,null);
-if(s==='الخصوصية والحساب'){showModal('<h2>الخصوصية والحساب</h2><div class="detail-line">الحساب <b>'+(u?String(u).replace(/[<>&"]/g,''):'ضيف')+'</b></div><p class="muted">بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي سيرفر.</p><button class="btn soft" onclick="mjExport()">⬇ نسخة احتياطية من بياناتي</button>'+(u?'<button class="btn" style="margin-top:8px" onclick="mjLogout()">تسجيل الخروج</button><button class="btn soft" style="margin-top:8px;color:#c0392b" onclick="if(confirm(\'حذف الحساب نهائياً؟\'))mjDeleteAccount()">حذف الحساب</button>':'<button class="btn" style="margin-top:8px" onclick="mjLogout()">تسجيل الدخول / إنشاء حساب</button>')+'<button class="btn white" style="margin-top:8px" onclick="closeModal()">إغلاق</button>');return}
-if(s==='المساعدة والدعم'){showModal('<h2>المساعدة والدعم</h2><div class="detail-line">ابدأ جلسة تركيز من تبويب الدراسة لتكسب النجوم.</div><div class="detail-line">النجوم تستعمل بالمتجر والمزرعة والتداول.</div><div class="detail-line">لو ضاعت بياناتك استعمل النسخة الاحتياطية من الخصوصية والحساب.</div><button class="btn" onclick="closeModal()">حسناً</button>');return}
+if(s==='الخصوصية والحساب'){var cu=window.mjCloudUser&&window.mjCloudUser();showModal('<h2>الخصوصية والحساب</h2><div class=\"detail-line\">الحساب <b>'+(cu?'مرتبط بجوجل ✓':'ضيف')+'</b></div><p class=\"muted\">'+(cu?'بياناتك محفوظة على جهازك ومتزامنة مع حسابك في جوجل.':'بياناتك محفوظة على هذا الجهاز فقط. سجّل دخول بجوجل لتتزامن بياناتك بين أجهزتك.')+'</p>'+(cu?'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogout()\">تسجيل الخروج</button>':'<button class=\"btn\" style=\"margin-top:8px\" onclick=\"mjCloudLogin()\">تسجيل الدخول بجوجل</button>')+'<button class=\"btn white\" style=\"margin-top:8px\" onclick=\"closeModal()\">إغلاق</button>');return}
+if(s==='المساعدة والدعم'){showModal('<h2>المساعدة والدعم</h2><div class="detail-line">ابدأ جلسة تركيز من تبويب الدراسة لتكسب النجوم.</div><div class="detail-line">النجوم تستعمل بالمتجر والمزرعة والتداول.</div><button class="btn" onclick="closeModal()">حسناً</button>');return}
 if(s==='حول التطبيق'){showModal('<h2>حول مجرتي</h2><p class="muted">تجربة دراسة تفاعلية: جلسات تركيز، مهام، متصدرين، مزرعة، متجر وإنجازات.</p><div class="detail-line">الإصدار <b>1.0</b></div><button class="btn" onclick="closeModal()">حسناً</button>');return}
 return orig.apply(this,arguments)}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
@@ -2740,14 +2704,7 @@ try{var __localSaved=localStorage.getItem('mj_local_state_v1');if(__localSaved)a
 if(plots[0]==='locked')plots[0]='empty'; // first plot is open for free
 // Paint farm plots, farm value and star counters right away (online or offline).
 drawPlots();sync();
-window.__mjLastLocal=null;
-function saveLocalState(){try{const j=JSON.stringify(snap());localStorage.setItem('mj_local_state_v1',j);
- if(window.__mjLastLocal!==null&&j!==window.__mjLastLocal){localStorage.setItem('mj_local_changed_at',String(Date.now()));window.dispatchEvent(new Event('mj-local-saved'))}
- window.__mjLastLocal=j;}catch(e){}}
-window.mjSnapState=snap;
-window.mjSaveLocalState=saveLocalState;
-window.mjApplyCloud=function(state,savedAt){try{apply(state);try{recordStudy();updateAchievements()}catch(e){}
- window.__mjLastLocal=JSON.stringify(snap());localStorage.setItem('mj_local_changed_at',String(savedAt));saveLocalState()}catch(e){console.error(e)}};
+function saveLocalState(){try{localStorage.setItem('mj_local_state_v1',JSON.stringify(snap()))}catch(e){}}
 setInterval(saveLocalState,3000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)saveLocalState()});
 window.addEventListener('pagehide',saveLocalState);
@@ -3587,7 +3544,7 @@ function list(){
   return catalog().filter(function(t){
     if(S.tab==='free'&&t.pr)return false;
     if(S.tab==='paid'&&!t.pr)return false;
-    if(S.tab==='mine'&&!S.inst[t.id]&&S.fav.indexOf(t.id)<0)return false;
+    if(S.tab==='mine'&&!S.inst[t.id]&&S.fav.indexOf(t.id)<0&&S.owned.indexOf(t.id)<0)return false;
     if(S.cat>=0&&t.c!==S.cat)return false;
     if(q&&(t.n+' '+(CATS[t.c]||'')).toLowerCase().indexOf(q)<0)return false;
     return true;
@@ -4408,23 +4365,17 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
 
-let user = null, lastPushed = null, pushTimer = null, busy = false;
-const DEFAULT_TEXT = '☁️ سجّل دخول للمزامنة';
+let user = null, lastPushed = null, pushTimer = null, syncing = false, lastErr = '';
 
-const btn = document.createElement('button');
-btn.id = 'mjCloudBtn';
-btn.style.cssText = 'position:fixed;top:6px;left:6px;z-index:99999;border:0;border-radius:14px;padding:6px 10px;font:700 12px Cairo,sans-serif;background:#26796e;color:#fff;box-shadow:0 2px 8px #0003;cursor:pointer;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-btn.textContent = DEFAULT_TEXT;
-document.body.appendChild(btn);
-
-function localChangedAt(){ return Number(localStorage.getItem('mj_local_changed_at') || 0); }
-function refreshBtn(){
-  btn.textContent = user ? ('☁️ ' + (user.email || 'متصل')) : DEFAULT_TEXT;
+function notify(msg){
+  try { if (typeof window.toast === 'function') window.toast(msg); else console.log(msg); }
+  catch (e) { console.log(msg); }
 }
+function localChangedAt(){ return Number(localStorage.getItem('mj_local_changed_at') || 0); }
 function friendly(e){
   const c = (e && e.code) || '';
-  if (c === 'auth/unauthorized-domain') return 'أضف النطاق بإعدادات المصادقة';
-  if (c === 'auth/popup-blocked') return 'اسمح بالنوافذ المنبثقة';
+  if (c === 'auth/unauthorized-domain') return 'أضف النطاق بإعدادات المصادقة في فايربيس';
+  if (c === 'auth/popup-blocked') return 'اسمح بالنوافذ المنبثقة للموقع';
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return 'تم إلغاء تسجيل الدخول';
   return 'تعذّر تسجيل الدخول: ' + (c || (e && e.message) || 'خطأ');
 }
@@ -4437,18 +4388,17 @@ async function pushCloud(force){
   lastPushed = json;
 }
 
-// Throttle: at most one upload every 30 seconds while data keeps changing.
+// At most one upload every 30 seconds while data keeps changing.
 function schedulePush(){
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = null; pushCloud(false).catch(console.error); }, 30000);
+  pushTimer = setTimeout(() => { pushTimer = null; pushCloud(false).catch(e => console.error(e)); }, 30000);
 }
 window.addEventListener('mj-local-saved', () => { if (user) schedulePush(); });
 window.addEventListener('pagehide', () => { if (user) pushCloud(false).catch(() => {}); });
 
-// On sign-in: the newer copy wins (cloud or this device).
+// The newer copy wins: the cloud copy, or this device's copy.
 async function syncOnLogin(){
-  const ref = doc(db, 'users', user.uid);
-  const snapDoc = await getDoc(ref);
+  const snapDoc = await getDoc(doc(db, 'users', user.uid));
   if (snapDoc.exists()) {
     const c = snapDoc.data();
     if (Number(c.savedAt || 0) > localChangedAt()) {
@@ -4460,52 +4410,49 @@ async function syncOnLogin(){
   await pushCloud(false);
 }
 
-let syncFailed = false;
-let syncing = false;
 async function runSync(){
-  if (syncing) return;
+  if (!user || syncing) return;
   syncing = true;
-  btn.textContent = '⏳ جاري المزامنة...';
   try {
     await syncOnLogin();
-    syncFailed = false;
-    refreshBtn();
+    lastErr = '';
   } catch (e) {
     console.error(e);
-    syncFailed = true;
-    btn.textContent = '⚠️ ' + ((e && e.code) || (e && e.message) || 'خطأ') + ' (اضغط للإعادة)';
+    const msg = 'تعذّرت المزامنة: ' + ((e && e.code) || (e && e.message) || 'خطأ');
+    if (msg !== lastErr) { lastErr = msg; notify(msg); }
   } finally {
     syncing = false;
   }
 }
 
-btn.onclick = async () => {
-  if (busy) return;
-  busy = true;
+window.mjCloudUser = () => user;
+window.mjCloudLogin = async () => {
   try {
-    if (!user) {
-      await signInWithPopup(auth, provider);
-    } else if (syncFailed) {
-      await runSync();
-    } else if (confirm('تبي تسجل خروج؟ بياناتك تبقى محفوظة على الجهاز.')) {
-      await signOut(auth);
-    }
+    await signInWithPopup(auth, provider);
+    try { closeModal(); } catch (e) {}
+    notify('تم تسجيل الدخول، جاري المزامنة');
   } catch (e) {
     console.error(e);
-    btn.textContent = '⚠️ ' + friendly(e);
-    setTimeout(refreshBtn, 6000);
-  } finally {
-    busy = false;
+    notify(friendly(e));
+  }
+};
+window.mjCloudLogout = async () => {
+  if (!confirm('تبي تسجل خروج؟ بياناتك تبقى محفوظة على الجهاز.')) return;
+  try {
+    await signOut(auth);
+    try { closeModal(); } catch (e) {}
+    notify('تم تسجيل الخروج');
+  } catch (e) {
+    notify('تعذّر تسجيل الخروج');
   }
 };
 
 onAuthStateChanged(auth, async (u) => {
   user = u;
-  refreshBtn();
   if (u) await runSync();
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && user && !busy) runSync();
+  if (!document.hidden) runSync();
 });
 </script>
 </body></html>
