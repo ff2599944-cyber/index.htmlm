@@ -122,6 +122,8 @@ body{font-family:"Cairo","Tajawal",Tahoma,Arial,sans-serif}
 .tb-pl.fs{position:fixed;inset:0;z-index:60;margin:0;aspect-ratio:auto;width:100vw;height:100vh}
 .tb-pl .fsx{display:none;position:absolute;top:10px;left:10px;z-index:5;border:0;background:#000a;color:#fff;border-radius:20px;padding:8px 14px;font:inherit;font-size:13px}
 .tb-pl.fs .fsx{display:block}
+.tb-pl.fs iframe{left:50%;top:50%;right:auto;bottom:auto;width:max(100vw,calc(100vh*16/9));height:max(100vh,calc(100vw*9/16));transform:translate(-50%,-50%)}
+.tb-pl.fs video{object-fit:cover}
 .tb-err{position:absolute;inset:0;z-index:3;background:radial-gradient(circle at 25% 60%,#2d123f 0,#0f0f12 60%);color:#fff;padding:18px 20px;display:flex;flex-direction:column;justify-content:center;gap:6px;direction:rtl;overflow:auto}
 .tb-err .yt{display:flex;align-items:center;gap:6px;font-weight:900;font-size:19px;letter-spacing:-1px;direction:ltr;justify-content:flex-end}
 .tb-err .yt i{background:#f00;border-radius:6px;width:30px;height:21px;display:grid;place-items:center;font-size:10px;font-style:normal}
@@ -1743,7 +1745,7 @@ function tbPlayer(keepFrame){const l=lec(TB.cur);if(!l){tbGo('home');return}
  let top='';
  const keep=keepFrame===true&&Q('#tbPl');
  if(keep){Q('#tbBelow').innerHTML=below()}else{
-  top='<div class="tb-pl" id="tbPl"><button class="fsx" onclick="tbFull(false)">✕ إغلاق</button><iframe id="tbFrame" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="'+esc(embedUrl(l.id,TB.prov))+'"></iframe><div class="tb-sidetm '+(TS.set.sideTimer?'show ':'')+TS.set.sideShape+'" id="tbSide"><span class="hd">⋮</span><small>وقت الدراسة</small><b>00:00</b></div></div><div class="tb-hint" id="tbHint"><span>الفيديو لم يبدأ؟ جرّب مشغّلاً آخر.</span><button onclick="tbNextProv()">مشغّل بديل</button></div><div id="tbBelow">'+below()+'</div>';
+  top='<div class="tb-pl" id="tbPl"><button class="fsx" onclick="tbFull(false)">✕ إغلاق</button><iframe id="tbFrame" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" src="'+esc(embedUrl(l.id,TB.prov))+'"></iframe><div class="tb-sidetm '+(TS.set.sideTimer?'show ':'')+TS.set.sideShape+'" id="tbSide"><span class="hd">⋮</span><small>وقت الدراسة</small><b>00:00</b></div></div><div class="tb-hint" id="tbHint"><span>الفيديو لم يبدأ؟ جرّب مشغّلاً آخر.</span><button onclick="tbNextProv()">مشغّل بديل</button></div><div id="tbBelow">'+below()+'</div>';
   Q('#tbMain').innerHTML=top;tbBind()}
  function below(){return '<div class="tb-vt">'+esc(l.title)+'</div><div class="tb-ch"><div class="av">'+esc((l.channel||'?').charAt(0).toUpperCase())+'</div><div class="nm">'+esc(l.channel||'YouTube')+(TB.queue.length>1?' | '+(idx+1)+' من '+TB.queue.length:'')+'</div><button class="tb-fol '+(isF?'':'off')+'" onclick="tbFollow(\''+esc(l.chId||l.channel||l.id)+'\')">'+(isF?'أتابعه ✓':'＋ متابعة')+'</button></div><div class="tb-rem"><small>المتبقي</small> <span id="tbRem">'+rem+'</span> ⏳</div>'+
   '<div class="tb-acts"><button class="tb-act" onclick="tbFull(true)"><span>⛶</span>تكبير</button><button class="tb-act" onclick="tbNote()"><span>📝</span>ملاحظة</button><button class="tb-act" onclick="tbQuiz()"><span style="color:#e04a4a">❓</span>اختبرني</button>'+
@@ -1771,9 +1773,8 @@ function tbEnded(){const l=lec(TB.cur);if(!l)return;if(!l.finished)tbFinish(true
 function tbStep(d,auto){const i=TB.queue.indexOf(TB.cur),n=TB.queue[i+d];if(n){const l=lec(n);if(l)l._ended=0;TB.nextAuto=!!auto;tbPlay(n,TB.queue)}else if(!auto)tt(d>0?'هذه أول محاضرة':'هذه آخر محاضرة')}
 /* player actions */
 function tbFull(on){const pl=Q('#tbPl');if(!pl)return;TB.fs=!!on;pl.classList.toggle('fs',!!on);
- if(on){try{pl.requestFullscreen&&pl.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}tbSideDrag()}
- else{try{document.fullscreenElement&&document.exitFullscreen();screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock()}catch(e){}}}
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&TB.fs)tbFull(false)});
+ if(on){tbSideDrag()}
+ else{}}
 function tbSideDrag(){const s=Q('#tbSide');if(!s||s._d)return;s._d=1;let sx=0,w=0,drag=false;const hd=Q('.hd',s);hd.addEventListener('pointerdown',e=>{drag=true;sx=e.clientX;w=s.offsetWidth;hd.setPointerCapture(e.pointerId)});hd.addEventListener('pointermove',e=>{if(!drag)return;s.style.width=Math.min(220,Math.max(60,w+(sx-e.clientX)*-1))+'px';s.style.fontSize=Math.min(1.6,Math.max(.8,s.offsetWidth/90))+'em'});hd.addEventListener('pointerup',()=>drag=false)}
 function tbSideToggle(){TS.set.sideTimer=!TS.set.sideTimer;tsave();const s=Q('#tbSide');s&&s.classList.toggle('show',TS.set.sideTimer);if(TB.page==='player')tbPlayer(true);else tbSettings()}
 function tbFinish(auto){const l=lec(TB.cur);if(!l)return;if(auto&&l.finished)return;l.finished=!l.finished;if(l.finished){TS.goals.doneL++;if(!auto)tt('تم تعليم المحاضرة كمنتهية ✓')}else TS.goals.doneL=Math.max(0,TS.goals.doneL-1);tsave();checkGoals();tbPlayer(true)}
